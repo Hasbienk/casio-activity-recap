@@ -141,6 +141,9 @@ CREATE TABLE IF NOT EXISTS jobs (
     started_at   TIMESTAMPTZ,
     finished_at  TIMESTAMPTZ
 );
+-- Jumlah peserta menurut artikel resmi (kolom ditambahkan belakangan).
+ALTER TABLE events ADD COLUMN IF NOT EXISTS reported_participants INT;
+
 CREATE INDEX IF NOT EXISTS jobs_queue_idx ON jobs(status, priority, id);
 CREATE UNIQUE INDEX IF NOT EXISTS jobs_dedupe_idx ON jobs(dedupe_key) WHERE status = 'queued';
 

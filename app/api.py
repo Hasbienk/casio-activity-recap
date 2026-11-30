@@ -69,6 +69,57 @@ def stats():
     return {**counts, "jobs": {r["status"]: r["n"] for r in jobs}, "provinces": provinces}
 
 
+@router.get("/insights")
+def insights(event_id: int | None = None):
+    """Data untuk dashboard: linimasa kegiatan, sebaran provinsi, dan distribusi nilai."""
+    with db.conn() as c:
+        timeline = c.execute(
+            """
+            SELECT id, title, kind, start_date, province, reported_participants AS reported,
+                   (SELECT COUNT(DISTINCT person_id) FROM scores s WHERE s.event_id=e.id) AS scored,
+                   (SELECT COUNT(*) FROM registrations r WHERE r.event_id=e.id) AS registered
+            FROM events e WHERE slug NOT IN ('simulasi-nasional', 'prism-2026-pendaftaran')
+            ORDER BY start_date
+            """).fetchall()
+        provinces = c.execute(
+            """
+            SELECT province, COUNT(*) AS events, COALESCE(SUM(reported_participants), 0) AS reported,
+                   COUNT(*) FILTER (WHERE kind='training') AS trainings,
+                   COUNT(*) FILTER (WHERE kind='competition') AS competitions
+            FROM events WHERE province IS NOT NULL AND slug NOT IN ('simulasi-nasional', 'prism-2026-pendaftaran')
+            GROUP BY province ORDER BY reported DESC
+            """).fetchall()
+        if event_id is None:
+            row = c.execute("SELECT id FROM events WHERE slug='prism-2025-penyisihan'").fetchone()
+            event_id = row["id"] if row else None
+        hist, meta = [], None
+        if event_id is not None:
+            meta = c.execute("SELECT id, title FROM events WHERE id=%s", (event_id,)).fetchone()
+            hist = c.execute(
+                """
+                SELECT LEAST(width_bucket(score, 0, 100, 10), 10) AS bucket, COUNT(*) AS n
+                FROM scores WHERE event_id=%s AND round = (
+                    SELECT round FROM scores WHERE event_id=%s GROUP BY round ORDER BY COUNT(*) DESC LIMIT 1)
+                GROUP BY 1 ORDER BY 1
+                """, (event_id, event_id)).fetchall()
+        totals = c.execute(
+            """
+            SELECT COALESCE(SUM(reported_participants) FILTER (WHERE kind='training'), 0) AS teachers_trained,
+                   COALESCE(SUM(reported_participants) FILTER (WHERE kind='competition' AND slug NOT LIKE '%%final%%'), 0) AS students_competed,
+                   COUNT(DISTINCT province) AS provinces,
+                   MIN(start_date) AS since
+            FROM events WHERE slug NOT IN ('simulasi-nasional', 'prism-2026-pendaftaran')
+            """).fetchone()
+    counts = {r["bucket"]: r["n"] for r in hist}
+    return {
+        "timeline": [_iso(r) for r in timeline],
+        "provinces": provinces,
+        "histogram": {"event": meta, "buckets": [{"from": (b - 1) * 10, "to": b * 10, "n": counts.get(b, 0)}
+                                                  for b in range(1, 11)]},
+        "totals": _iso(totals),
+    }
+
+
 # ---------------------------------------------------------------- kegiatan
 class EventIn(BaseModel):
     title: str = Field(min_length=3, max_length=200)

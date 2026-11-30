@@ -160,3 +160,13 @@ docs/                  panduan deploy
 | GET | `/api/jobs/{id}` | Status tugas worker |
 | POST | `/api/lab/race` | Demo race condition kuota |
 | GET | `/api/search?q=` | Pencarian kegiatan, sekolah, orang |
+
+## Tampilan
+
+- Bahasa visual "kalkulator ilmiah di atas kertas grafik": latar kertas grafik, angka di layar LCD (font DSEG), tombol bergaya keycap.
+- Beranda punya kalkulator interaktif (tekan tombolnya untuk melihat angka lain), linimasa kegiatan, peta sebaran peserta, dan histogram nilai.
+- Setiap kegiatan punya sampul berupa grafik fungsi yang digambar otomatis.
+- Leaderboard diperbarui otomatis setiap 4 detik, dengan animasi saat urutan berubah.
+- Lab kuota menampilkan kursi yang terisi dan yang kebobolan.
+- Font (Bricolage Grotesque, Plus Jakarta Sans, DSEG) dan ikon (Lucide) disimpan di `app/static`, jadi tidak bergantung pada CDN. Peta dari Natural Earth (domain publik).
+- Logo mitra: simpan file resmi (jika sudah ada izin) sebagai `app/static/img/partner-logo.svg`, maka logo otomatis tampil di footer.

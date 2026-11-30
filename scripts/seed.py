@@ -158,6 +158,14 @@ def make_people(c, rng, role: str, school_ids: list[int], n: int, grade_pool=Non
     return list(range(start + 1, start + n + 1))
 
 
+def backfill_reported(c) -> None:
+    """Isi jumlah peserta versi artikel. Aman dijalankan berulang (database lama ikut terisi)."""
+    for slug, *_rest in EVENTS:
+        n = _rest[-2]
+        c.execute("UPDATE events SET reported_participants=%s WHERE slug=%s", (n or None, slug))
+    c.commit()
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--reset", action="store_true")
@@ -171,6 +179,7 @@ def main() -> None:
         if args.reset:
             reset(c)
         elif c.execute("SELECT COUNT(*) AS n FROM events").fetchone()["n"]:
+            backfill_reported(c)
             print("Database sudah berisi data. Pakai --reset untuk mengisi ulang.")
             return
         by_prov = make_schools(c, rng)
@@ -243,6 +252,7 @@ def main() -> None:
             score_rows += [(sim, pid, "penyisihan", score(rng)) for pid in ids]
 
         copy_rows(c, "scores", ["event_id", "person_id", "round", "score"], score_rows)
+        backfill_reported(c)
         c.commit()
 
     # Leaderboard dan materialized view dihitung sekali di depan.
