@@ -46,6 +46,44 @@ Token admin dibuat acak oleh Render.
 
 Jangan bagikan token ini. Siapa pun yang punya token bisa mengubah data.
 
+## Alternatif tanpa kartu: Render (manual) + database Neon
+
+Blueprint Render bisa meminta kartu kredit untuk verifikasi. Jalur ini memakai database Neon yang gratis tanpa kartu, dan web service Render yang dibuat manual.
+
+### A. Buat database di Neon
+1. Buka neon.tech, klik **Sign up**, pilih **Continue with GitHub**.
+2. Buat project: nama `casio-activity-recap`, Postgres versi terbaru, region **AWS Asia Pacific (Singapore)**.
+3. Di dashboard project, klik **Connect**.
+4. **Matikan** pilihan **Connection pooling**, lalu salin connection string-nya. Bentuknya seperti:
+   `postgresql://neondb_owner:xxxx@ep-xxxx.ap-southeast-1.aws.neon.tech/neondb?sslmode=require`
+   Pastikan alamatnya **tidak** mengandung kata `-pooler`: rekap paralel memakai server-side cursor yang butuh koneksi langsung.
+
+### B. Buat web service di Render
+1. Di Render, klik **New**, lalu **Web Service** (bukan Blueprint).
+2. Pilih repo `casio-activity-recap`.
+3. Isi:
+   - **Language:** Python 3
+   - **Branch:** main
+   - **Region:** Singapore
+   - **Build Command:** `pip install -r requirements.txt`
+   - **Start Command:** `python -m scripts.seed && uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+   - **Instance Type:** Free
+4. Di **Environment Variables**, tambahkan:
+
+   | Key | Value |
+   | --- | --- |
+   | `DATABASE_URL` | connection string dari Neon |
+   | `ADMIN_TOKEN` | kata sandi admin buatanmu (panjang dan acak) |
+   | `PYTHON_VERSION` | `3.12.8` |
+   | `WORKER_PROCESSES` | `2` |
+   | `DB_POOL_MAX` | `5` |
+   | `EMBEDDED_WORKER` | `1` |
+
+5. Di **Advanced**, isi **Health Check Path** dengan `/api/health`.
+6. Klik **Deploy Web Service** dan tunggu sampai **Live**.
+
+Catatan: database Neon gratis tidur setelah 5 menit tanpa akses dan bangun lagi otomatis saat ada permintaan, jadi akses pertama sedikit lebih lambat.
+
 ## 5. Kalau ada masalah
 
 | Gejala | Penyebab | Solusi |
