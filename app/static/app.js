@@ -6,7 +6,10 @@ const KIND = { training: "Pelatihan", competition: "Kompetisi", program: "Progra
 const KIND_COLOR = { training: "#2f5bd3", competition: "#b97806", program: "#13917f" };
 const KIND_TINT = { training: "#eef2fd", competition: "#fbf4e6", program: "#e7f5f2" };
 const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const ICONS = "/static/img/icons.svg";
+const STATIC = !!window.STATIC_MODE;           // true di GitHub Pages (tanpa server)
+const ASSETS = window.ASSET_BASE || "/static";
+const ICONS = ASSETS + "/img/icons.svg";
+const verifyHref = (code) => (STATIC ? "#/verify/" : "/verify/") + encodeURIComponent(code);
 
 const fmt = (n) => (n == null ? "-" : Number(n).toLocaleString("id-ID"));
 const fmtDate = (d, opt = { day: "numeric", month: "long", year: "numeric" }) =>
@@ -30,6 +33,7 @@ function toast(msg, isError = false) {
 }
 
 async function api(path, opts = {}) {
+  if (STATIC) return staticApi(path, opts);
   const headers = { ...(opts.headers || {}) };
   if (opts.json !== undefined) { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(opts.json); }
   if (token()) headers["X-Admin-Token"] = token();
@@ -202,7 +206,7 @@ const PROV_LABEL = { "DKI Jakarta": ["end", -1, 0], "Jawa Barat": ["middle", 0, 
 let mapPath = null;
 async function mountMap(el, provinces) {
   if (!mapPath) {
-    const txt = await fetch("/static/img/indonesia.svg").then((r) => r.text());
+    const txt = await fetch(ASSETS + "/img/indonesia.svg").then((r) => r.text());
     mapPath = (txt.match(/ d="([^"]+)"/) || [])[1] || "";
   }
   const list = provinces.filter((p) => PROV_XY[p.province]);
@@ -464,7 +468,7 @@ const pages = {
           <button id="runall" class="ghost">${icon("chart-column")}Bandingkan 1, 2, dan 4 worker</button>
         </div>
         <div id="bench">${emptyState("timer", "Belum ada hasil. Jalankan rekap untuk melihat waktu dan percepatannya.")}</div>
-        <p class="muted" style="margin:0;font-size:.88rem">Di data kecil, waktu menyiapkan worker bisa lebih besar daripada pekerjaannya, jadi percepatan bisa di bawah 1× (hukum Amdahl). Dengan 1 juta nilai, 2 worker sekitar 2× lebih cepat.</p>
+        <p class="muted" style="margin:0;font-size:.88rem">${STATIC ? "Di versi demo ini rekap berjalan di browsermu dengan 12 juta nilai sintetis, dibagi ke beberapa Web Worker. Percepatan tergantung jumlah core laptop atau HP-mu." : "Di data kecil, waktu menyiapkan worker bisa lebih besar daripada pekerjaannya, jadi percepatan bisa di bawah 1× (hukum Amdahl). Dengan 1 juta nilai, 2 worker sekitar 2× lebih cepat."}</p>
       </div>
       <div id="recap-out"></div>
     </div>`;
@@ -483,8 +487,7 @@ const pages = {
       requestAnimationFrame(() => $$("#bench .track i").forEach((i) => (i.style.width = i.dataset.w + "%")));
     };
     const run = async (w) => {
-      const { job_id } = await api("/reports/recap", { method: "POST", json: { workers: w } });
-      const job = await waitJob(job_id);
+      const job = STATIC ? { status: "done", result: await localRecap(w) } : await waitJob((await api("/reports/recap", { method: "POST", json: { workers: w } })).job_id);
       if (job.status !== "done") throw new Error("Rekap gagal: " + (job.error || "tanpa keterangan"));
       runs.push(job.result); drawBench(); showRecap(job.result);
     };
@@ -496,7 +499,7 @@ const pages = {
   async lab() {
     $view.innerHTML = `<div class="page">
       <div class="page-intro"><h1>Lab kuota: saat ribuan orang mendaftar bersamaan</h1>
-        <p>Penyisihan online CASIO Math Competition Sumatera Barat 2023 diikuti 2.811 siswa sekaligus. Di sini kamu bisa melihat apa yang terjadi pada kuota kalau server tidak siap menerima pendaftaran serentak.</p></div>
+        <p>Penyisihan online CASIO Math Competition Sumatera Barat 2023 diikuti 2.811 siswa sekaligus. Di sini kamu bisa melihat apa yang terjadi pada kuota kalau server tidak siap menerima pendaftaran serentak.${STATIC ? " Di versi demo ini, pendaftaran serentak disimulasikan di browser." : ""}</p></div>
       <div class="panel row" style="margin-bottom:1.25rem">
         <label>Jumlah pendaftar <input id="n" type="number" value="1000" min="10" max="3000"></label>
         <label>Kuota kursi <input id="quota" type="number" value="100" min="1" max="1000"></label>
@@ -541,7 +544,7 @@ RETURNING seats_left</pre>
 
   async admin() {
     $view.innerHTML = `<div class="page">
-      <div class="page-intro"><h1>Admin</h1><p>Token admin dibutuhkan untuk unggah foto, input nilai, menerbitkan sertifikat, dan membuat kegiatan. Token hanya disimpan di browser ini.</p></div>
+      <div class="page-intro"><h1>Admin</h1><p>Token admin dibutuhkan untuk unggah foto, input nilai, menerbitkan sertifikat, dan membuat kegiatan. Token hanya disimpan di browser ini.</p></div>${STATIC ? `<div class="panel" style="margin-bottom:1.25rem;border-left:4px solid var(--key-yellow)">${icon("lock")} Versi demo ini hanya bisa membaca data. Fitur admin berjalan di versi server.</div>` : ""}
       <div class="cols">
         <form class="panel form" id="tok">
           <h3>${icon("key-round")}Token admin</h3>
@@ -593,7 +596,7 @@ RETURNING seats_left</pre>
       <p class="muted">Masukkan kode verifikasi yang tercetak di bagian bawah sertifikat.</p>
       <form id="chk" class="row" style="justify-content:center;margin-top:1rem"><input name="kode" value="${esc(code)}" placeholder="Contoh: 3f9a1c2b7d4e" required minlength="6" aria-label="Kode verifikasi" style="width:260px"><button>${icon("search")}Cek sertifikat</button></form>
     </div></div>`;
-    $("#chk").onsubmit = (e) => { e.preventDefault(); location.href = "/verify/" + encodeURIComponent(new FormData(e.target).get("kode").trim()); };
+    $("#chk").onsubmit = (e) => { e.preventDefault(); location.href = verifyHref(new FormData(e.target).get("kode").trim().toUpperCase()); };
   },
 
   async verify(_, code) {
@@ -606,14 +609,14 @@ RETURNING seats_left</pre>
         <div class="who">${esc(c.name)}</div>
         <p>atas keikutsertaan dalam <strong>${esc(c.title)}</strong><br>${fmtDate(c.start_date)}</p>
         <p class="muted">Kode <span class="code">${esc(c.code)}</span><br>Diterbitkan ${new Date(c.issued_at).toLocaleString("id-ID")}</p>
-        <a class="btn" href="${esc(c.pdf)}" target="_blank" rel="noopener">${icon("download")}Unduh PDF</a>
+        ${STATIC ? "" : `<a class="btn" href="${esc(c.pdf)}" target="_blank" rel="noopener">${icon("download")}Unduh PDF</a>`}
       </div></div>`;
     } catch {
       $view.innerHTML = `<div class="page"><div class="cert invalid">
         <div class="seal">${icon("x")}</div>
         <h1 style="font-size:2rem">Sertifikat tidak ditemukan</h1>
         <p>Kode <span class="code">${esc(code)}</span> tidak terdaftar. Periksa lagi huruf dan angkanya.</p>
-        <a class="btn ghost" href="/#/cek">Cek kode lain</a>
+        <a class="btn ghost" href="${STATIC ? "#/cek" : "/#/cek"}">Cek kode lain</a>
       </div></div>`;
     }
   },
@@ -720,7 +723,7 @@ async function tabCertificates(id) {
   const rows = await api(`/events/${id}/certificates?limit=100`);
   $("#tab").innerHTML = rows.length
     ? `<div class="panel flush table-wrap"><table><thead><tr><th>Nama</th><th>Kode verifikasi</th><th class="num">Dokumen</th></tr></thead><tbody>${rows.map((c) => `<tr><td>${esc(c.name)}</td><td><code>${esc(c.code)}</code></td>
-        <td class="num"><a href="/verify/${esc(c.code)}">Cek keaslian</a> &nbsp; <a href="/api/certificates/${esc(c.code)}/pdf" target="_blank" rel="noopener">Unduh PDF</a></td></tr>`).join("")}</tbody></table></div>`
+        <td class="num"><a href="${verifyHref(c.code)}">Cek keaslian</a>${STATIC ? "" : ` &nbsp; <a href="/api/certificates/${esc(c.code)}/pdf" target="_blank" rel="noopener">Unduh PDF</a>`}</td></tr>`).join("")}</tbody></table></div>`
     : emptyState("award", "Sertifikat belum diterbitkan.", "<small>Admin bisa menerbitkan semua sertifikat sekaligus di tab Kelola.</small>");
 }
 
@@ -748,7 +751,7 @@ async function tabRegister(id, e) {
 
 async function tabManage(id, rounds) {
   const el = $("#tab");
-  el.innerHTML = `${token() ? "" : `<div class="panel" style="margin-bottom:1rem;border-left:4px solid var(--key-yellow)">${icon("lock")} Fitur di bawah butuh token admin. <a href="#/admin">Simpan token di halaman Admin</a>.</div>`}
+  el.innerHTML = `${STATIC ? `<div class="panel" style="margin-bottom:1rem;border-left:4px solid var(--key-yellow)">${icon("lock")} Versi demo ini hanya bisa membaca data. Unggah foto, input nilai, dan sertifikat berjalan di versi server.</div>` : token() ? "" : `<div class="panel" style="margin-bottom:1rem;border-left:4px solid var(--key-yellow)">${icon("lock")} Fitur di bawah butuh token admin. <a href="#/admin">Simpan token di halaman Admin</a>.</div>`}
   <div class="cols">
     <form class="panel form" id="up"><h3>${icon("upload")}Unggah foto</h3><p class="note">Server langsung menjawab. Thumbnail dibuat worker paralel, satu foto satu tugas.</p>
       <input name="files" type="file" accept="image/jpeg,image/png,image/webp" multiple required aria-label="Pilih foto"><button>Unggah foto</button><div id="up-status" class="status-line"></div></form>
@@ -818,6 +821,7 @@ async function route() {
   $$(".nav a").forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#/" + (parts[0] || "")));
   if (!parts.length) return render(() => pages.home());
   if (parts[0] === "kegiatan" && parts[1]) return render(() => pages.event(params, parts[1]));
+  if (parts[0] === "verify" && parts[1]) return render(() => pages.verify(null, decodeURIComponent(parts[1])));
   const map = { kegiatan: "events", guru: "teachers", rekap: "recap", lab: "lab", admin: "admin", cari: "search", cek: "check" };
   const page = pages[map[parts[0]]];
   if (!page) return ($view.innerHTML = `<div class="page">${emptyState("search", "Halaman ini tidak ada.", '<a class="btn" href="#/">Kembali ke beranda</a>')}</div>`);

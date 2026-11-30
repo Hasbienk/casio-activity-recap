@@ -1,383 +1,66 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CASIO Activity Recap Demo</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Chivo:wght@400;600;800&family=Chivo+Mono:wght@500;700&display=swap" rel="stylesheet">
-<style>
-/* VOICE: alat kerja yang jujur dan tenang; angka asli, demo yang benar-benar berjalan.
-   IDEA: layar LCD kalkulator saintifik: setiap hasil penting tampil sebagai readout.
-   PICTURE: panel LCD besar berisi Lab PDC yang berjalan langsung di browser.
-   COLOUR and TYPE: badan arang, layar LCD hijau keabu, tombol oranye; Chivo + Chivo Mono untuk readout.
-   LAYOUT: pita gelap berisi panel LCD, lalu tab data kegiatan pada latar terang. */
-:root{color-scheme:light dark;
- --bg:light-dark(#f2f1ec,#14171c);--ink:light-dark(#1b1f26,#e9eae4);--muted:light-dark(#5d6470,#a2a8b1);
- --line:light-dark(#d9d7cf,#2c323b);--panel:light-dark(#ffffff,#1c2027);
- --body:#20252d;--body2:#2b313b;--lcd:#c5d0b4;--lcdink:#1f2a1c;--lcddim:#55624d;
- --key:#e2572b;--key2:#3b4350;--good:light-dark(#1d7a46,#5fd08f);--bad:light-dark(#b3261e,#ff8a80)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Chivo,system-ui,sans-serif;overflow-x:clip}
-a{color:inherit}
-.mono{font-family:"Chivo Mono",ui-monospace,monospace}
-.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
-.wrap{max-width:1240px;margin:0 auto}
-.top{background:var(--body);color:#eef0ea}
-.top h1{font-size:clamp(32px,4.6vw,50px);line-height:1.05;margin:0 0 12px;text-wrap:balance;font-weight:800}
-.top p{color:#c4c9cf;max-width:64ch;margin:0 0 6px}
-.note{font-size:13px;color:#9aa1ab;margin-top:10px}
-.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,3vw,40px);align-items:start}
-@media(max-width:900px){.hero{grid-template-columns:1fr}}
-.calc{background:var(--body2);border-radius:22px;padding:18px;box-shadow:0 18px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.08)}
-.lcd{background:var(--lcd);color:var(--lcdink);border-radius:10px;padding:16px 18px;box-shadow:inset 0 3px 8px rgba(0,0,0,.35)}
-.lcd .row{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
-.lcd .lbl{font-size:13px;color:var(--lcddim)}
-.lcd .big{font-family:"Chivo Mono",monospace;font-weight:700;font-size:clamp(34px,5vw,52px);line-height:1;white-space:nowrap}
-.readouts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
-@media(max-width:520px){.readouts{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.ro{background:rgba(31,42,28,.08);border-radius:6px;padding:8px 10px}
-.ro b{display:block;font-family:"Chivo Mono",monospace;font-size:22px;line-height:1.1}
-.ro span{font-size:13px;color:var(--lcddim)}
-.keys{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
-.key{appearance:none;border:0;border-radius:10px;min-height:44px;padding:10px 16px;font:600 15px Chivo,sans-serif;color:#fff;background:var(--key2);cursor:pointer;box-shadow:0 3px 0 rgba(0,0,0,.35)}
-.key.act{background:var(--key)}
-.key:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.35)}
-.key:disabled{opacity:.55;cursor:progress}
-.key:focus-visible,select:focus-visible,input:focus-visible,.tabs a:focus-visible{outline:3px solid #ffb38f;outline-offset:2px}
-.bars{margin-top:12px;display:grid;gap:6px}
-.bar{display:grid;grid-template-columns:5.5em minmax(0,1fr) 9.5em;gap:8px;align-items:center;font-size:14px}
-.bar i{display:block;height:14px;background:currentColor;border-radius:2px;transition:width .5s}
-.bar em{font-style:normal;font-family:"Chivo Mono",monospace;text-align:right;white-space:nowrap}
-.ok{color:var(--good)}.no{color:var(--bad)}
-.lcd .ok{color:#1d5e31}.lcd .no{color:#8f1c14}
-.tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:22px}
-.tabs a{padding:12px 14px;text-decoration:none;color:var(--muted);font-weight:600;border-bottom:3px solid transparent}
-.tabs a.on{color:var(--ink);border-color:var(--key)}
-h2{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 8px;text-wrap:balance}
-h3{font-size:18px;margin:0 0 6px}
-.lead{color:var(--muted);max-width:70ch;margin:0 0 18px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
-.card .meta{font-size:14px;color:var(--muted)}
-.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--line)}
-.tag.competition{background:#f8ddd2;color:#8a2f12}.tag.training{background:#dbe7d4;color:#2d4a22}.tag.program{background:#e3e0f2;color:#3f3570}
-table{width:100%;border-collapse:collapse;font-size:15px}
-th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-th{font-size:13px;color:var(--muted);font-weight:600}
-td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.scroll{overflow-x:auto}
-.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:14px}
-label{display:grid;gap:4px;font-size:14px;font-weight:600}
-select,input{font:16px Chivo,sans-serif;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);min-height:44px}
-.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
-.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;margin-top:10px}
-.thumbs img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:4px;display:block}
-pre{background:var(--body);color:#dfe5d6;padding:12px 14px;border-radius:10px;font:13px/1.5 "Chivo Mono",monospace;margin:8px 0;overflow-x:auto}
-footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px}
-@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
-@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}}
-</style>
-<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Activity Recap: portofolio kegiatan CASIO Education Indonesia</title>
+  <meta name="description" content="Portofolio pelatihan guru, kompetisi matematika siswa, dan program CASIO Education Indonesia: foto, nilai, leaderboard, dan sertifikat yang bisa diverifikasi.">
+  <meta name="theme-color" content="#182033">
+  <link rel="preload" href="static/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="static/fonts/jakarta.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="static/fonts/dseg7.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="static/style.css?v=2">
+  <link rel="icon" href="static/img/favicon.svg" type="image/svg+xml">
 </head>
 <body>
-<header class="top band">
- <div class="wrap hero">
-  <div>
-   <h1>CASIO Activity Recap: back end paralel untuk portofolio kegiatan</h1>
-   <p>Pelatihan guru, kompetisi siswa, dan poin guru tercatat di satu tempat. Pekerjaan berat dikerjakan banyak worker sekaligus, dan data yang diperebutkan tetap benar walau ribuan orang mengakses bersamaan.</p>
-   <p>Panel di samping menjalankan rekap paralel <strong>sungguhan</strong> di browsermu memakai Web Workers. Tekan tombolnya.</p>
-   <p class="note">Demo statis. Versi lengkap (FastAPI + PostgreSQL + worker pool) ada di repo proyek. Data kegiatan dari artikel publik CASIO; nama orang dan nilai adalah data sintetis.</p>
-  </div>
-  <div class="calc" aria-label="Lab rekap paralel">
-   <div class="lcd">
-    <div class="row"><span class="lbl" id="lcd-label">Rekap 25.000.000 nilai lomba</span><span class="lbl mono" id="lcd-cores"></span></div>
-    <div class="row" style="margin-top:6px"><span class="big" id="lcd-big">READY</span><span class="lbl" id="lcd-sub">tekan Jalankan</span></div>
-    <div class="bars" id="bars"></div>
-    <div class="readouts">
-     <div class="ro"><b id="r-ev">-</b><span>kegiatan</span></div>
-     <div class="ro"><b id="r-te">-</b><span>guru</span></div>
-     <div class="ro"><b id="r-st">-</b><span>siswa</span></div>
-     <div class="ro"><b>2.811</b><span>rekor peserta online</span></div>
+  <a class="skip" href="#view">Langsung ke isi</a>
+  <div class="demo-bar">Versi demo: data hanya bisa dibaca, dan fitur paralel berjalan di browsermu.</div>
+  <header class="topbar">
+    <div class="topbar-in">
+      <a class="brand" href="#/" aria-label="Activity Recap, beranda">
+        <span class="brand-key" aria-hidden="true"><span>AR</span></span>
+        <span class="brand-text"><strong>Activity Recap</strong><small>CASIO Education Indonesia</small></span>
+      </a>
+      <img class="brand-partner" src="static/img/partner-logo.svg" alt="CASIO" onerror="this.src.endsWith('.svg')?this.src='static/img/partner-logo.png':this.remove()">
+      <button class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="nav" aria-label="Buka menu">
+        <svg class="ic"><use href="static/img/icons.svg#i-menu"/></svg>
+      </button>
+      <nav class="nav" id="nav" aria-label="Navigasi utama">
+        <a href="#/">Beranda</a>
+        <a href="#/kegiatan">Kegiatan</a>
+        <a href="#/guru">Poin guru</a>
+        <a href="#/rekap">Rekap paralel</a>
+        <a href="#/lab">Lab kuota</a>
+        <a href="#/admin">Admin</a>
+      </nav>
+      <form class="search" id="search-form" role="search">
+        <svg class="ic" aria-hidden="true"><use href="static/img/icons.svg#i-search"/></svg>
+        <input id="search-input" type="search" placeholder="Cari kegiatan, sekolah, guru" aria-label="Cari" minlength="2">
+      </form>
     </div>
-   </div>
-   <div class="keys">
-    <button class="key act" id="run-recap">Jalankan 1, 2, 4, 8 worker</button>
-    <label style="color:#c4c9cf;font-weight:400">Jumlah nilai
-     <select id="recap-n"><option value="10000000">10 juta</option><option value="25000000" selected>25 juta</option><option value="50000000">50 juta</option></select></label>
-   </div>
-  </div>
- </div>
-</header>
+  </header>
 
-<main class="band">
- <div class="wrap">
-  <nav class="tabs" aria-label="Bagian">
-   <a href="#kegiatan" data-v="kegiatan">Kegiatan</a>
-   <a href="#leaderboard" data-v="leaderboard">Leaderboard</a>
-   <a href="#poin-guru" data-v="poin-guru">Poin guru</a>
-   <a href="#rekap-wilayah" data-v="rekap-wilayah">Rekap wilayah</a>
-   <a href="#lab-race" data-v="lab-race">Lab race kuota</a>
-   <a href="#lab-thumbnail" data-v="lab-thumbnail">Lab thumbnail</a>
-  </nav>
+  <main id="view" tabindex="-1"></main>
 
-  <section data-view="kegiatan">
-   <h2>Kegiatan CASIO yang tercatat</h2>
-   <p class="lead">Judul, tanggal, lokasi, dan jumlah peserta diambil dari artikel resmi CASIO Indonesia. Setiap kartu menautkan sumbernya.</p>
-   <div class="controls">
-    <label>Jenis <select id="f-kind"><option value="">Semua</option><option value="training">Pelatihan</option><option value="competition">Kompetisi</option><option value="program">Program</option></select></label>
-    <label>Cari <input id="f-q" type="search" placeholder="Jakarta, PRISM, Bali"></label>
-   </div>
-   <div class="grid" id="events"></div>
-  </section>
+  <footer class="footer">
+    <div class="footer-in">
+      <div class="footer-brand">
+        <span class="brand-key small" aria-hidden="true"><span>AR</span></span>
+        <img class="partner-logo" src="static/img/partner-logo.svg" alt="CASIO" onerror="this.src.endsWith('.svg')?this.src='static/img/partner-logo.png':this.remove()">
+        <p>Dibangun untuk CASIO Education Indonesia sebagai proyek mata kuliah Parallel and Distributed Computing.</p>
+      </div>
+      <p class="footer-note">Nama kegiatan, tanggal, lokasi, dan jumlah peserta diambil dari artikel publik CASIO Indonesia (tautan ada di setiap kegiatan). Nama orang dan nilai adalah data sintetis.</p>
+      <nav class="footer-links" aria-label="Tautan tambahan">
+                <a href="https://github.com/Hasbienk/casio-activity-recap" target="_blank" rel="noopener">Kode sumber</a>
+      </nav>
+    </div>
+  </footer>
 
-  <section data-view="leaderboard" hidden>
-   <h2>Leaderboard dihitung di depan</h2>
-   <p class="lead">Di server, worker menghitung ulang peringkat setiap ada nilai berubah, jadi halaman ini hanya membaca 20 baris teratas tanpa mengurutkan ulang. Nama siswa tanpa persetujuan orang tua ditampilkan sebagai inisial (UU PDP Pasal 25).</p>
-   <div class="controls"><label>Lomba dan babak <select id="lb-pick"></select></label></div>
-   <div class="scroll"><table class="stack" id="lb"></table></div>
-  </section>
-
-  <section data-view="poin-guru" hidden>
-   <h2>Poin guru, seperti CASIO Teacher Point</h2>
-   <p class="lead">Setiap aktivitas guru menambah poin. Totalnya disimpan di materialized view yang disegarkan worker dengan <code>REFRESH ... CONCURRENTLY</code>, sehingga peringkat tetap bisa dibaca selama dihitung ulang.</p>
-   <div class="scroll"><table class="stack" id="teachers"></table></div>
-  </section>
-
-  <section data-view="rekap-wilayah" hidden>
-   <h2>Rekap nilai per provinsi</h2>
-   <p class="lead">Hasil rekap paralel dari server (pola chunk, hitung lokal, gabung). Hasilnya identik untuk 1, 2, atau 4 proses.</p>
-   <div class="two"><div class="scroll"><table class="stack" id="prov"></table></div><div class="scroll"><table class="stack" id="schools"></table></div></div>
-  </section>
-
-  <section data-view="lab-race" hidden>
-   <h2>Race condition pada kuota pendaftaran</h2>
-   <p class="lead">3.000 pendaftar memperebutkan 100 kursi lewat 32 server yang berjalan bersamaan. Versi salah memeriksa kursi, menunggu verifikasi, lalu menulis. Versi benar memeriksa dan mengambil kursi dalam satu langkah.</p>
-   <div class="two">
-    <div class="card"><h3>Versi salah</h3><pre>sisa = baca(kursi)
-if sisa &gt; 0:
-    await verifikasi()
-    tulis(kursi = sisa - 1)</pre><button class="key" id="race-unsafe">Jalankan versi salah</button><div id="out-unsafe" style="margin-top:12px"></div></div>
-    <div class="card"><h3>Versi benar</h3><pre>if kursi &gt; 0:          # satu langkah,
-    kursi -= 1          # tanpa jeda di tengah
-    await verifikasi()</pre><button class="key act" id="race-atomic">Jalankan versi benar</button><div id="out-atomic" style="margin-top:12px"></div></div>
-   </div>
-   <p class="note" style="color:var(--muted)">Di server, versi benar berupa satu perintah <code>UPDATE events SET seats_left = seats_left - 1 WHERE id = $1 AND seats_left &gt; 0</code>.</p>
-  </section>
-
-  <section data-view="lab-thumbnail" hidden>
-   <h2>Thumbnail paralel: satu foto, satu tugas</h2>
-   <p class="lead">Pilih foto dari perangkatmu, atau buat 24 foto contoh 1600×1200. Browser membuat thumbnail 320 px dengan 1 worker, lalu dengan banyak worker, dan membandingkan waktunya. Foto tidak dikirim ke mana pun.</p>
-   <div class="controls">
-    <label>Foto <input type="file" id="photos" accept="image/*" multiple></label>
-    <button class="key" id="make-samples">Buat 24 foto contoh</button>
-    <button class="key act" id="run-thumbs" disabled>Bandingkan 1 vs banyak worker</button>
-   </div>
-   <div id="thumb-out"></div><div class="thumbs" id="thumbs"></div>
-  </section>
- </div>
-</main>
-<footer class="band"><div class="wrap">Prototipe tugas mata kuliah Parallel and Distributed Computing, Semester Ganjil 2026/2027. Sumber data kegiatan: artikel resmi CASIO Indonesia (tautan di setiap kartu). Nama orang dan nilai: data sintetis ber-seed.</div></footer>
-
-<script type="application/json" id="snap">{"events": [{"id": 19, "title": "Simulasi Skala Nasional (data sintetis)", "kind": "competition", "start_date": "2026-10-01", "end_date": null, "location": "Online", "province": null, "description": "Data sintetis untuk uji rekap paralel", "source_url": null, "quota": null, "scored": 20000, "registered": 0, "rounds": ["penyisihan"]}, {"id": 18, "title": "CASIO PRISM 2026 (simulasi pendaftaran)", "kind": "competition", "start_date": "2026-09-21", "end_date": null, "location": "Jakarta", "province": "DKI Jakarta", "description": "Kegiatan simulasi untuk uji kuota", "source_url": null, "quota": 100, "scored": 0, "registered": 0, "rounds": null}, {"id": 1, "title": "Final CASIO PRISM 2025", "kind": "competition", "start_date": "2025-11-20", "end_date": null, "location": "Universitas Negeri Jakarta", "province": "DKI Jakarta", "description": "Peserta tercatat di artikel resmi: 185", "source_url": "https://www.casio.com/id/scientific-calculators/blogs-for-teachers/Education-Events/CASIO-PRISM-2025-Final-Round-Competition/", "quota": null, "scored": 185, "registered": 0, "rounds": ["individu"]}, {"id": 2, "title": "Penyisihan CASIO PRISM 2025 (13 sekolah)", "kind": "competition", "start_date": "2025-09-25", "end_date": "2025-10-10", "location": "13 sekolah calon Sekolah Model", "province": "DKI Jakarta", "description": "Peserta tercatat di artikel resmi: 1.227", "source_url": "https://www.casio.com/id/scientific-calculators/blogs-for-teachers/Education-Events/Kompetisi-CASIO-Prism-2025-Babak-Penyisihan/", "quota": null, "scored": 1227, "registered": 0, "rounds": ["penyisihan"]}, {"id": 3, "title": "Pelatihan Pelatih Guru Madrasah Aliyah DKI Jakarta", "kind": "training", "start_date": "2025-05-19", "end_date": "2025-05-21", "location": "Jakarta", "province": "DKI Jakarta", "description": "Peserta tercatat di artikel resmi: 30", "source_url": "https://www.casio.com/id/scientific-calculators/blogs-for-teachers/Education-Events/Madrasah-Aliyah-DKI-Jakarta/", "quota": null, "scored": 0, "registered": 30, "rounds": null}, {"id": 4, "title": "Pelatihan Pre-Model School Jakarta", "kind": "training", "start_date": "2025-02-05", "end_date": "2025-02-07", "location": "Jakarta", "province": "DKI Jakarta", "description": "Peserta tercatat di artikel resmi: 40", "source_url": "https://www.casio.com/id/scientific-calculators/blogs-for-teachers/Education-Events/Casio-Math-Training-Preparing-Teachers-and-Students-for-the-Future/", "quota": null, "scored": 0, "registered": 40, "rounds": null}, {"id": 5, "title": "Pelatihan Guru Matematika SMA Karangasem", "kind": "training", "start_date": "2024-11-12", "end_date": null, "location": "Karangasem", "province": "Bali", "description": "Peserta tercatat di artikel resmi: 40", "source_url": "https://www.casio.com/id/scientific-calculators/blogs-for-teachers/Education-Events/Strengthening-the-Competence-of-High-School-Mathematics-Teachers-in-Karangasem-Bali-in-the-Digital-Era/", "quota": null, "scored": 0, "registered": 40, "rounds": null}, {"id": 6, "title": "Pelatihan ClassWiz fx-350CW Guru MA DKI", "kind": "training", "start_date": "2024-10-30", "end_date": null, "location": "Jakarta", "province": "DKI Jakarta", "description": "Peserta tercatat di artikel resmi: 50", "source_url": "https://www.casio.com/id/scientific-calculators/blogs-for-teachers/Education-Events/Revolutionizing-Mathematics-Learning-MA-Teachers-in-DKI-Jakarta-Ready-to-create-Interactive-Classes-by-attending-training-using-the-casio-classwiz-fx-350cw/", "quota": null, "scored": 0, "registered": 50, "rounds": null}, {"id": 7, "title": "Pelatihan 100 Guru Jawa Barat", "kind": "training", "start_date": "2024-08-21", "end_date": "2024-08-23", "location": "Bandung", "province": "Jawa Barat", "description": "Peserta tercatat di artikel resmi: 100", "source_url": "https://www.casio.com/id/scientific-calculators/blogs-for-teachers/Education-Events/Training-for-100-Teachers-in-West-Java/", "quota": null, "scored": 0, "registered": 100, "rounds": null}, {"id": 8, "title": "Pelatihan MGMP Matematika Kota Semarang", "kind": "training", "start_date": "2024-07-29", "end_date": "2024-08-01", "location": "SMAN 3 Semarang", "province": "Jawa Tengah", "description": "Peserta tercatat di artikel resmi: 100", "source_url": "https://www.casio.com/id/scientific-calculators/blogs-for-teachers/Education-Events/Over-100-teachers-in-Semarang-discover-new-and-exciting-ways-to-teach-Mathematics/", "quota": null, "scored": 0, "registered": 100, "rounds": null}, {"id": 9, "title": "Pelatihan MGMP Fisika dan Kimia DKI", "kind": "training", "start_date": "2024-06-05", "end_date": "2024-06-12", "location": "SMAN 70 dan SMAN 47 Jakarta", "province": "DKI Jakarta", "description": "Peserta tercatat di artikel resmi: 92", "source_url": "https://www.casio.com/id/scientific-calculators/blogs-for-teachers/Education-Events/Pertama-Kali-Pelatihan-CASIO-Bersama-dengan-MGMP-Fisika-dan-MGMP-Kimia-DKI-Jakarta11/", "quota": null, "scored": 0, "registered": 92, "rounds": null}, {"id": 10, "title": "Pelatihan Pelatih Guru Matematika SMA/SMK Jawa Barat", "kind": "training", "start_date": "2024-05-15", "end_date": "2024-05-18", "location": "Bandung", "province": "Jawa Barat", "description": "Peserta tercatat di artikel resmi: 52", "source_url": "https://www.casio.com/id/scientific-calculators/blogs-for-teachers/Education-Events/West-Java-High-School-Vocational-School-Mathematics-Teacher-Trainer-Training-2024/", "quota": null, "scored": 0, "registered": 52, "rounds": null}, {"id": 11, "title": "Pelatihan Pelatih Classpad.net Jawa Tengah dan DIY", "kind": "training", "start_date": "2024-01-24", "end_date": "2024-02-03", "location": "Jawa Tengah dan DIY", "province": "Jawa Tengah", "description": "Peserta tercatat di artikel resmi: 72", "source_url": "https://www.casio.com/id/scientific-calculators/blogs-for-teachers/Education-Events/Classpad-net-Trainer-Training-in-Central-Java/", "quota": null, "scored": 0, "registered": 72, "rounds": null}, {"id": 14, "title": "Pengimbasan Pelatihan 20 Wilayah MGMP DKI Jakarta", "kind": "training", "start_date": "2023-10-01", "end_date": null, "location": "20 wilayah DKI Jakarta", "province": "DKI Jakarta", "description": "Peserta tercatat di artikel resmi: 720. Tanggal perkiraan: artikel tidak menyebut tanggal pelaksanaan.", "source_url": "https://www.casio.com/id/scientific-calculators/blogs-for-teachers/Education-Events/Evaluation-of-DKI-Jakarta-High-School-Vocational-School-Mathematics-Teacher-Area-Training-Phase-II/", "quota": null, "scored": 0, "registered": 720, "rounds": null}, {"id": 12, "title": "Final CASIO 3rd Math Competition Sumatera Barat", "kind": "competition", "start_date": "2023-09-26", "end_date": null, "location": "UPI Convention Center Padang", "province": "Sumatera Barat", "description": "Peserta tercatat di artikel resmi: 150", "source_url": "https://www.casio.com/id/scientific-calculators/blogs-for-teachers/Education-Events/CASIO-3rd-Math-Competition-Sumatera-Barat-2023/", "quota": null, "scored": 150, "registered": 0, "rounds": ["final"]}, {"id": 13, "title": "Penyisihan Online CASIO 3rd Math Competition Sumatera Barat", "kind": "competition", "start_date": "2023-09-01", "end_date": "2023-09-02", "location": "Online (Zoom + testmoz)", "province": "Sumatera Barat", "description": "Peserta tercatat di artikel resmi: 2.811", "source_url": "https://www.casio.com/id/scientific-calculators/blogs-for-teachers/Education-Events/CASIO-3rd-Math-Competition-Sumatera-Barat-2023/", "quota": null, "scored": 2811, "registered": 0, "rounds": ["penyisihan"]}, {"id": 15, "title": "Pelatihan Pelatih Guru Matematika (DKI + 6 provinsi)", "kind": "training", "start_date": "2023-08-14", "end_date": "2023-08-16", "location": "Jakarta", "province": "DKI Jakarta", "description": "Peserta tercatat di artikel resmi: 58", "source_url": "https://www.casio.com/id/scientific-calculators/blogs-for-teachers/Education-Events/Training-of-Mathematics-Teacher-Trainers/", "quota": null, "scored": 0, "registered": 58, "rounds": null}, {"id": 16, "title": "Kompetisi CASIO Teacher Members ke-6", "kind": "program", "start_date": "2022-11-01", "end_date": "2023-02-28", "location": "Online", "province": null, "description": null, "source_url": "https://edu.casio.com/id/forteachers/portal/ctpc/pdf/Terms_and_Conditions_CTM_Competition_6.pdf", "quota": null, "scored": 0, "registered": 0, "rounds": null}, {"id": 17, "title": "Pelatihan IBL di 8 Cabang Dinas Sumatera Barat", "kind": "training", "start_date": "2022-05-23", "end_date": "2022-06-18", "location": "8 Cabang Dinas", "province": "Sumatera Barat", "description": "Peserta tercatat di artikel resmi: 315", "source_url": "https://www.casio.com/id/scientific-calculators/blogs-for-teachers/EDU-Port-Project/CASIO-and-EDU-Port-Japan-Roadshow/", "quota": null, "scored": 0, "registered": 315, "rounds": null}], "leaderboards": {"19:penyisihan": [{"rank": 1, "name": "T. H.", "school": "SMAN 41 Padang", "score": 100.0}, {"rank": 1, "name": "Kirana Rahmawati", "school": "SMAN 11 Jakarta Pusat", "score": 100.0}, {"rank": 1, "name": "Nur Ramadhan", "school": "SMKN 3 Bantul", "score": 100.0}, {"rank": 1, "name": "K. S.", "school": "SMAN 6 Yogyakarta", "score": 100.0}, {"rank": 1, "name": "N. S.", "school": "SMKN 1 Padang", "score": 100.0}, {"rank": 1, "name": "Arif Yulianti", "school": "SMAN 4 Surabaya", "score": 100.0}, {"rank": 1, "name": "Indah Nugroho", "school": "SMPN 8 Denpasar", "score": 100.0}, {"rank": 1, "name": "Ilham Hidayat", "school": "SMKN 15 Cilegon", "score": 100.0}, {"rank": 1, "name": "Joko Saputra", "school": "SMAN 28 Pariaman", "score": 100.0}, {"rank": 1, "name": "Dani Putra", "school": "SMAN 35 Pariaman", "score": 100.0}, {"rank": 1, "name": "Tiara Halim", "school": "SMKN 7 Padang", "score": 100.0}, {"rank": 1, "name": "Fajar Iskandar", "school": "SMAN 18 Serang", "score": 100.0}, {"rank": 1, "name": "Arif Iskandar", "school": "SMAN 2 Gianyar", "score": 100.0}, {"rank": 1, "name": "Maya Santoso", "school": "SMKN 3 Jakarta Timur", "score": 100.0}, {"rank": 1, "name": "S. G.", "school": "SMAN 40 Pariaman", "score": 100.0}, {"rank": 1, "name": "Y. M.", "school": "SMAN 19 Malang", "score": 100.0}, {"rank": 1, "name": "Nabila Rahmawati", "school": "SMAN 9 Jakarta Utara", "score": 100.0}, {"rank": 1, "name": "Ayu Saputra", "school": "SMKN 10 Jakarta Pusat", "score": 100.0}, {"rank": 1, "name": "Umar Putra", "school": "SMKN 10 Karangasem", "score": 100.0}, {"rank": 1, "name": "Vina Putri", "school": "SMAN 8 Jakarta Timur", "score": 100.0}], "1:individu": [{"rank": 1, "name": "I. K.", "school": "MAN 13 Jakarta", "score": 100.0}, {"rank": 2, "name": "Intan Hidayat", "school": "SMAN 89 Jakarta", "score": 97.29}, {"rank": 3, "name": "Aisyah Permana", "school": "SMAN 77 Jakarta", "score": 96.65}, {"rank": 4, "name": "S. S.", "school": "MAN 7 Jakarta", "score": 95.22}, {"rank": 5, "name": "Adi Nasution", "school": "MAN 11 Jakarta", "score": 93.87}, {"rank": 6, "name": "Andi Gunawan", "school": "SMAN 89 Jakarta", "score": 92.29}, {"rank": 7, "name": "Kevin Setiawan", "school": "SMAN 25 Jakarta", "score": 91.94}, {"rank": 8, "name": "Satria Maharani", "school": "SMKN 22 Jakarta", "score": 91.16}, {"rank": 9, "name": "S. H.", "school": "MAN 13 Jakarta", "score": 90.97}, {"rank": 10, "name": "N. W.", "school": "SMKN 32 Jakarta", "score": 90.59}, {"rank": 11, "name": "Yusuf Santoso", "school": "MAN 11 Jakarta", "score": 90.51}, {"rank": 12, "name": "Naufal Iskandar", "school": "MAN 13 Jakarta", "score": 89.97}, {"rank": 13, "name": "Ayu Putra", "school": "SMAN 77 Jakarta", "score": 89.94}, {"rank": 14, "name": "Siti Siregar", "school": "SMKN 32 Jakarta", "score": 89.76}, {"rank": 15, "name": "Wahyu Iskandar", "school": "SMKN 22 Jakarta", "score": 88.01}, {"rank": 16, "name": "Hendra Hakim", "school": "SMAN 47 Jakarta", "score": 87.92}, {"rank": 17, "name": "Ahmad Iskandar", "school": "SMAN 77 Jakarta", "score": 86.32}, {"rank": 18, "name": "Siti Ramadhan", "school": "SMAN 72 Jakarta", "score": 86.07}, {"rank": 19, "name": "Sari Wibowo", "school": "MAN 11 Jakarta", "score": 85.86}, {"rank": 20, "name": "W. M.", "school": "MAN 11 Jakarta", "score": 84.84}], "2:penyisihan": [{"rank": 1, "name": "Bima Nugroho", "school": "MAN 22 Jakarta", "score": 100.0}, {"rank": 1, "name": "K. L.", "school": "SMAN 77 Jakarta", "score": 100.0}, {"rank": 1, "name": "Kirana Syahputra", "school": "MAN 11 Jakarta", "score": 100.0}, {"rank": 1, "name": "Agus Tanjung", "school": "MAN 13 Jakarta", "score": 100.0}, {"rank": 1, "name": "Farhan Simanjuntak", "school": "SMKN 22 Jakarta", "score": 100.0}, {"rank": 1, "name": "Kirana Halim", "school": "SMKN 32 Jakarta", "score": 100.0}, {"rank": 1, "name": "Muhammad Siregar", "school": "SMAN 89 Jakarta", "score": 100.0}, {"rank": 8, "name": "Umar Nugroho", "school": "MAN 22 Jakarta", "score": 98.21}, {"rank": 9, "name": "Umar Iskandar", "school": "SMKN 32 Jakarta", "score": 98.0}, {"rank": 10, "name": "A. F.", "school": "SMA Pangudi Luhur", "score": 97.86}, {"rank": 11, "name": "Ayu Putra", "school": "SMAN 77 Jakarta", "score": 97.82}, {"rank": 12, "name": "A. Y.", "school": "SMKN 32 Jakarta", "score": 97.41}, {"rank": 13, "name": "P. Y.", "school": "SMAN 20 Jakarta", "score": 97.34}, {"rank": 14, "name": "Nadia Utami", "school": "SMAN 77 Jakarta", "score": 97.25}, {"rank": 15, "name": "Gilang Santoso", "school": "MAN 13 Jakarta", "score": 96.55}, {"rank": 16, "name": "A. R.", "school": "MAN 11 Jakarta", "score": 96.53}, {"rank": 17, "name": "H. N.", "school": "SMA Pangudi Luhur", "score": 96.04}, {"rank": 18, "name": "Y. W.", "school": "SMAN 47 Jakarta", "score": 95.01}, {"rank": 19, "name": "Bagas Nasution", "school": "SMKN 32 Jakarta", "score": 94.74}, {"rank": 20, "name": "D. T.", "school": "SMAN 77 Jakarta", "score": 94.66}], "12:final": [{"rank": 1, "name": "U. Y.", "school": "SMAN 9 Payakumbuh", "score": 96.06}, {"rank": 2, "name": "Putri Putri", "school": "SMPN 16 Padang", "score": 93.72}, {"rank": 3, "name": "Citra Wijaya", "school": "SMAN 7 Bukittinggi", "score": 92.3}, {"rank": 4, "name": "R. S.", "school": "SMKN 34 Bukittinggi", "score": 91.32}, {"rank": 5, "name": "Dani Gunawan", "school": "SMAN 33 Pariaman", "score": 90.42}, {"rank": 6, "name": "Putri Nugroho", "school": "SMAN 2 Padang", "score": 90.34}, {"rank": 7, "name": "D. S.", "school": "MAN 5 Bukittinggi", "score": 90.31}, {"rank": 8, "name": "N. P.", "school": "MAN 12 Padang", "score": 89.93}, {"rank": 9, "name": "Bima Wulandari", "school": "SMPN 5 Pariaman", "score": 89.74}, {"rank": 10, "name": "Wulan Nasution", "school": "SMKN 28 Solok", "score": 88.29}, {"rank": 11, "name": "Siti Utami", "school": "SMAN 35 Payakumbuh", "score": 86.34}, {"rank": 12, "name": "Wulan Setiawan", "school": "SMPN 12 Bukittinggi", "score": 84.39}, {"rank": 13, "name": "Yusuf Wulandari", "school": "SMKN 31 Padang", "score": 83.9}, {"rank": 14, "name": "C. M.", "school": "SMAN 18 Payakumbuh", "score": 83.39}, {"rank": 15, "name": "N. K.", "school": "MAN 12 Payakumbuh", "score": 83.25}, {"rank": 16, "name": "Eka Putri", "school": "SMAN 40 Payakumbuh", "score": 83.13}, {"rank": 17, "name": "Ilham Maharani", "school": "SMPN 7 Payakumbuh", "score": 82.22}, {"rank": 18, "name": "Hendra Utami", "school": "SMPN 37 Padang", "score": 81.56}, {"rank": 19, "name": "Yusuf Hidayat", "school": "SMAN 2 Padang", "score": 81.51}, {"rank": 20, "name": "Fitri Setiawan", "school": "MAN 30 Solok", "score": 81.39}], "13:penyisihan": [{"rank": 1, "name": "Arif Firmansyah", "school": "SMKN 12 Pariaman", "score": 100.0}, {"rank": 1, "name": "Dani Gunawan", "school": "SMAN 33 Pariaman", "score": 100.0}, {"rank": 1, "name": "Zahra Santoso", "school": "SMAN 16 Solok", "score": 100.0}, {"rank": 1, "name": "Fitri Setiawan", "school": "MAN 30 Solok", "score": 100.0}, {"rank": 1, "name": "Nadia Hidayat", "school": "SMAN 17 Padang", "score": 100.0}, {"rank": 1, "name": "S. P.", "school": "SMKN 11 Padang", "score": 100.0}, {"rank": 1, "name": "F. L.", "school": "SMPN 19 Bukittinggi", "score": 100.0}, {"rank": 1, "name": "K. H.", "school": "MAN 12 Solok", "score": 100.0}, {"rank": 9, "name": "W. G.", "school": "MAN 30 Padang", "score": 99.54}, {"rank": 10, "name": "U. K.", "school": "SMAN 28 Bukittinggi", "score": 99.25}, {"rank": 11, "name": "Indah Utami", "school": "SMKN 5 Payakumbuh", "score": 99.2}, {"rank": 12, "name": "Putri Utami", "school": "SMAN 26 Payakumbuh", "score": 98.81}, {"rank": 13, "name": "A. R.", "school": "SMAN 1 Bukittinggi", "score": 98.32}, {"rank": 14, "name": "Yoga Nasution", "school": "SMAN 14 Padang", "score": 97.32}, {"rank": 15, "name": "Andi Permana", "school": "SMPN 38 Solok", "score": 96.78}, {"rank": 16, "name": "Ayu Saputra", "school": "SMKN 25 Solok", "score": 96.05}, {"rank": 17, "name": "Farhan Iskandar", "school": "SMKN 27 Pariaman", "score": 95.82}, {"rank": 18, "name": "Taufik Saputra", "school": "SMAN 29 Padang", "score": 95.64}, {"rank": 19, "name": "Eka Rahmawati", "school": "SMAN 7 Bukittinggi", "score": 94.58}, {"rank": 20, "name": "Zahra Harahap", "school": "SMAN 2 Bukittinggi", "score": 94.55}]}, "teachers": [{"name": "Fajar Kurniawan", "school": "SMKN 3 Gianyar", "province": "Bali", "points": 4700, "activities": 7}, {"name": "Nadia Nugroho", "school": "SMKN 4 Solo", "province": "Jawa Tengah", "points": 4700, "activities": 7}, {"name": "Raka Rahmawati", "school": "MAN 15 Padang", "province": "Sumatera Barat", "points": 4600, "activities": 6}, {"name": "Gilang Gunawan", "school": "SMKN 3 Jepara", "province": "Jawa Tengah", "points": 4500, "activities": 7}, {"name": "Putri Hakim", "school": "SMKN 2 Jakarta Timur", "province": "DKI Jakarta", "points": 4500, "activities": 7}, {"name": "Adi Ramadhan", "school": "SMAN 2 Jakarta Pusat", "province": "DKI Jakarta", "points": 4400, "activities": 7}, {"name": "Putri Tanjung", "school": "SMAN 12 Jakarta Selatan", "province": "DKI Jakarta", "points": 4100, "activities": 5}, {"name": "Kirana Santoso", "school": "SMAN 9 Jepara", "province": "Jawa Tengah", "points": 4000, "activities": 7}, {"name": "Taufik Gunawan", "school": "SMKN 8 Jakarta Pusat", "province": "DKI Jakarta", "points": 4000, "activities": 7}, {"name": "Kevin Permana", "school": "SMKN 2 Jakarta Barat", "province": "DKI Jakarta", "points": 4000, "activities": 7}, {"name": "Hendra Rahmawati", "school": "SMAN 8 Jakarta Utara", "province": "DKI Jakarta", "points": 4000, "activities": 7}, {"name": "Ahmad Firmansyah", "school": "SMAN 13 Solok", "province": "Sumatera Barat", "points": 4000, "activities": 7}, {"name": "Bagas Rahmawati", "school": "MAN 13 Jakarta", "province": "DKI Jakarta", "points": 3900, "activities": 7}, {"name": "Anisa Utami", "school": "SMKN 11 Jakarta Utara", "province": "DKI Jakarta", "points": 3900, "activities": 7}, {"name": "Reza Wibowo", "school": "SMAN 9 Jakarta Utara", "province": "DKI Jakarta", "points": 3900, "activities": 7}, {"name": "Rizki Wulandari", "school": "SMAN 24 Padang", "province": "Sumatera Barat", "points": 3900, "activities": 7}, {"name": "Kevin Tanjung", "school": "SMPN 38 Solok", "province": "Sumatera Barat", "points": 3900, "activities": 7}, {"name": "Citra Putra", "school": "SMKN 22 Jakarta", "province": "DKI Jakarta", "points": 3800, "activities": 7}, {"name": "Wahyu Rahmawati", "school": "SMAN 4 Jakarta Selatan", "province": "DKI Jakarta", "points": 3800, "activities": 7}, {"name": "Nadia Rahmawati", "school": "SMAN 28 Pariaman", "province": "Sumatera Barat", "points": 3800, "activities": 6}, {"name": "Taufik Firmansyah", "school": "SMKN 2 Jakarta Selatan", "province": "DKI Jakarta", "points": 3700, "activities": 7}, {"name": "Hendra Utami", "school": "SMAN 7 Pekalongan", "province": "Jawa Tengah", "points": 3700, "activities": 7}, {"name": "Rizki Kurniawan", "school": "SMKN 11 Jakarta Utara", "province": "DKI Jakarta", "points": 3700, "activities": 7}, {"name": "Ayu Nasution", "school": "SMAN 12 Jakarta Barat", "province": "DKI Jakarta", "points": 3700, "activities": 6}, {"name": "Sinta Simanjuntak", "school": "SMAN 6 Jakarta Utara", "province": "DKI Jakarta", "points": 3700, "activities": 7}, {"name": "Sinta Nasution", "school": "SMAN 38 Padang", "province": "Sumatera Barat", "points": 3700, "activities": 6}, {"name": "Satria Hidayat", "school": "SMKN 21 Solok", "province": "Sumatera Barat", "points": 3700, "activities": 7}, {"name": "Lestari Santoso", "school": "SMAN 10 Pekalongan", "province": "Jawa Tengah", "points": 3600, "activities": 6}, {"name": "Nur Hakim", "school": "SMAN 10 Jakarta Barat", "province": "DKI Jakarta", "points": 3600, "activities": 5}, {"name": "Citra Iskandar", "school": "MAN 6 Jakarta Selatan", "province": "DKI Jakarta", "points": 3600, "activities": 5}], "stats": {"events": 19, "trainings": 12, "competitions": 6, "schools": 634, "teachers": 1669, "students": 24038, "scores": 24373}, "recap": {"by_province": [{"name": "DKI Jakarta", "participants": 3788, "average": 62.81, "best": 100.0, "pass_rate": 57.5}, {"name": "Bali", "participants": 1815, "average": 62.26, "best": 100.0, "pass_rate": 56.0}, {"name": "DI Yogyakarta", "participants": 1945, "average": 62.23, "best": 100.0, "pass_rate": 56.2}, {"name": "Jawa Timur", "participants": 1851, "average": 62.2, "best": 100.0, "pass_rate": 55.9}, {"name": "Jawa Barat", "participants": 1948, "average": 61.92, "best": 100.0, "pass_rate": 54.7}, {"name": "Jawa Tengah", "participants": 1797, "average": 61.9, "best": 100.0, "pass_rate": 56.0}, {"name": "Banten", "participants": 1868, "average": 61.89, "best": 100.0, "pass_rate": 55.2}, {"name": "Sumatera Barat", "participants": 9361, "average": 59.65, "best": 100.0, "pass_rate": 50.0}], "top_schools": [{"name": "SMAN 9 Jakarta Selatan", "participants": 24, "average": 69.96, "best": 92.92, "pass_rate": 75.0}, {"name": "SMAN 20 Cilegon", "participants": 25, "average": 69.88, "best": 100.0, "pass_rate": 76.0}, {"name": "SMKN 16 Sidoarjo", "participants": 23, "average": 69.41, "best": 95.06, "pass_rate": 69.6}, {"name": "SMKN 6 Denpasar", "participants": 30, "average": 68.9, "best": 100.0, "pass_rate": 76.7}, {"name": "SMAN 89 Jakarta", "participants": 74, "average": 68.19, "best": 100.0, "pass_rate": 68.9}, {"name": "SMAN 5 Sleman", "participants": 27, "average": 67.86, "best": 90.3, "pass_rate": 66.7}, {"name": "SMAN 8 Sidoarjo", "participants": 28, "average": 67.79, "best": 85.17, "pass_rate": 75.0}, {"name": "SMPN 3 Solo", "participants": 18, "average": 67.73, "best": 90.72, "pass_rate": 83.3}, {"name": "SMKN 8 Malang", "participants": 33, "average": 67.64, "best": 91.69, "pass_rate": 75.8}, {"name": "SMAN 14 Sleman", "participants": 36, "average": 67.6, "best": 99.35, "pass_rate": 66.7}], "rows": 24373}}</script>
-<script>
-{
-const S = JSON.parse(document.getElementById('snap').textContent);
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt = (n) => Number(n).toLocaleString('id-ID');
-const KIND = {training:'Pelatihan', competition:'Kompetisi', program:'Program'};
-const fdate = (d) => d ? new Date(d + 'T00:00:00').toLocaleDateString('id-ID', {day:'numeric', month:'short', year:'numeric'}) : '';
-const CORES = navigator.hardwareConcurrency || 4;
-
-$('r-ev').textContent = fmt(S.stats.events); $('r-te').textContent = fmt(S.stats.teachers); $('r-st').textContent = fmt(S.stats.students);
-$('lcd-cores').textContent = CORES + ' core';
-
-// ---------- tampilan data ----------
-function renderEvents() {
-  const k = $('f-kind').value, q = $('f-q').value.trim().toLowerCase();
-  const rows = S.events.filter((e) => (!k || e.kind === k) && (!q || (e.title + ' ' + (e.location || '') + ' ' + (e.province || '')).toLowerCase().includes(q)));
-  $('events').innerHTML = rows.map((e) => `<article class="card">
-    <span class="tag ${esc(e.kind)}">${esc(KIND[e.kind])}</span>
-    <h3 style="margin-top:8px">${esc(e.title)}</h3>
-    <div class="meta">${esc(fdate(e.start_date))}${e.end_date ? ' s.d. ' + esc(fdate(e.end_date)) : ''}${e.location ? ' · ' + esc(e.location) : ''}</div>
-    ${e.description ? `<p class="meta" style="margin:8px 0 0">${esc(e.description)}</p>` : ''}
-    ${e.source_url && e.source_url.startsWith('https://') ? `<p style="margin:8px 0 0;font-size:14px"><a href="${esc(e.source_url)}" target="_blank" rel="noopener">Sumber artikel</a></p>` : ''}
-  </article>`).join('') || '<p class="lead">Tidak ada kegiatan yang cocok.</p>';
-}
-$('f-kind').onchange = renderEvents; $('f-q').oninput = renderEvents; renderEvents();
-
-const evTitle = Object.fromEntries(S.events.map((e) => [e.id, e.title]));
-const lbKeys = Object.keys(S.leaderboards).sort((a, b) => (a.startsWith('1:') ? -1 : b.startsWith('1:') ? 1 : 0));
-$('lb-pick').innerHTML = lbKeys.map((k) => { const [id, r] = k.split(':'); return `<option value="${esc(k)}">${esc(evTitle[id] || id)} · ${esc(r)}</option>`; }).join('');
-function renderLb() {
-  const rows = S.leaderboards[$('lb-pick').value] || [];
-  $('lb').innerHTML = `<thead><tr><th class="n">Peringkat</th><th>Nama</th><th>Sekolah</th><th class="n">Nilai</th></tr></thead><tbody>${rows.map((r) => `<tr><td class="n">${r.rank}</td><td>${esc(r.name)}</td><td>${esc(r.school)}</td><td class="n">${Number(r.score).toFixed(2)}</td></tr>`).join('')}</tbody>`;
-}
-$('lb-pick').onchange = renderLb; renderLb();
-$('teachers').innerHTML = `<thead><tr><th class="n">#</th><th>Guru</th><th>Sekolah</th><th>Provinsi</th><th class="n">Aktivitas</th><th class="n">Poin</th></tr></thead><tbody>${S.teachers.map((t, i) => `<tr><td class="n">${i + 1}</td><td>${esc(t.name)}</td><td>${esc(t.school)}</td><td>${esc(t.province)}</td><td class="n">${fmt(t.activities)}</td><td class="n">${fmt(t.points)}</td></tr>`).join('')}</tbody>`;
-$('prov').innerHTML = `<thead><tr><th>Provinsi</th><th class="n">Peserta</th><th class="n">Rata-rata</th><th class="n">Lulus ≥ 60</th></tr></thead><tbody>${S.recap.by_province.map((p) => `<tr><td>${esc(p.name)}</td><td class="n">${fmt(p.participants)}</td><td class="n">${p.average.toFixed(2)}</td><td class="n">${p.pass_rate}%</td></tr>`).join('')}</tbody>`;
-$('schools').innerHTML = `<thead><tr><th>Sekolah teratas</th><th class="n">Peserta</th><th class="n">Rata-rata</th></tr></thead><tbody>${S.recap.top_schools.map((s) => `<tr><td>${esc(s.name)}</td><td class="n">${fmt(s.participants)}</td><td class="n">${s.average.toFixed(2)}</td></tr>`).join('')}</tbody>`;
-
-// ---------- navigasi hash ----------
-const views = [...document.querySelectorAll('[data-view]')];
-function show() {
-  const v = location.hash.slice(1) || 'kegiatan';
-  const has = views.some((s) => s.dataset.view === v);
-  views.forEach((s) => (s.hidden = s.dataset.view !== (has ? v : 'kegiatan')));
-  document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.v === (has ? v : 'kegiatan')));
-}
-window.addEventListener('hashchange', show); show();
-
-// ---------- Lab 1: rekap paralel dengan Web Workers ----------
-// Nilai ke-i dibuat dari hash index i, jadi isinya sama berapa pun cara data dibagi.
-const recapSrc = `
-onmessage = (e) => {
-  const {from, to} = e.data; const P = 8;
-  const count = new Float64Array(P), sum = new Float64Array(P), pass = new Float64Array(P);
-  for (let i = from; i < to; i++) {
-    let x = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16;
-    const prov = (x >>> 0) % P;
-    let y = Math.imul(x ^ 0x27d4eb2f, 0x165667b1); y ^= y >>> 15;
-    let s = 0; for (let k = 0; k < 6; k++) { y = Math.imul(y ^ (y >>> 15), 0x2c1b3c6d); s += (y >>> 0) / 4294967296; }
-    const score = Math.min(100, Math.max(0, 62 + (s - 3) * 21));
-    count[prov]++; sum[prov] += Math.round(score * 100); if (score >= 60) pass[prov]++;
-  }
-  postMessage({count, sum, pass});
-};`;
-const recapURL = URL.createObjectURL(new Blob([recapSrc], {type: 'text/javascript'}));
-
-async function recap(n, workers) {
-  const ws = Array.from({length: workers}, () => new Worker(recapURL));
-  const step = Math.ceil(n / workers);
-  const t0 = performance.now();
-  const parts = await Promise.all(ws.map((w, k) => new Promise((res) => { w.onmessage = (e) => res(e.data); w.postMessage({from: k * step, to: Math.min(n, (k + 1) * step)}); })));
-  const ms = performance.now() - t0;
-  ws.forEach((w) => w.terminate());
-  let c = 0, s = 0; for (const p of parts) for (let i = 0; i < 8; i++) { c += p.count[i]; s += p.sum[i]; }
-  return {ms, checksum: c + ':' + s};
-}
-
-$('run-recap').onclick = async (ev) => {
-  const btn = ev.currentTarget; btn.disabled = true;
-  const n = +$('recap-n').value;
-  const counts = [1, 2, 4, 8].filter((w) => w === 1 || w <= Math.max(2, CORES));
-  $('lcd-label').textContent = 'Rekap ' + fmt(n) + ' nilai lomba';
-  const res = []; $('bars').innerHTML = '';
-  for (const w of counts) {
-    $('lcd-big').textContent = w + ' WORKER'; $('lcd-sub').textContent = 'menghitung...';
-    await new Promise((r) => setTimeout(r, 30));
-    const r = await recap(n, w); res.push({w, ...r});
-    const t1 = res[0].ms, max = Math.max(...res.map((x) => x.ms));
-    $('bars').innerHTML = res.map((x) => `<div class="bar"><span>${x.w} worker</span><i style="width:${(100 * x.ms / max).toFixed(1)}%"></i><em>${(x.ms / 1000).toFixed(2)} s · ${(t1 / x.ms).toFixed(2)}×</em></div>`).join('');
-  }
-  const best = res.reduce((a, b) => (b.ms < a.ms ? b : a));
-  const same = new Set(res.map((x) => x.checksum)).size === 1;
-  $('lcd-big').textContent = (res[0].ms / best.ms).toFixed(2) + '×';
-  $('lcd-sub').innerHTML = `speedup terbaik (${best.w} worker) · <span class="${same ? 'ok' : 'no'}">${same ? 'hasil identik di semua run' : 'hasil berbeda!'}</span>`;
-  btn.disabled = false;
-};
-
-// ---------- Lab 2: race kuota (32 server async, satu variabel bersama) ----------
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function race(mode) {
-  const QUOTA = 100, N = 3000, SERVERS = 32;
-  let seats = QUOTA, registered = 0, next = 0;
-  const t0 = performance.now();
-  async function server() {
-    while (next < N) {
-      next++;
-      if (mode === 'unsafe') {
-        const left = seats;                 // baca
-        if (left > 0) { await sleep(Math.random() * 3); seats = left - 1; registered++; } // jeda lalu tulis
-      } else {
-        if (seats > 0) { seats--; registered++; await sleep(Math.random() * 3); } // cek+ambil sekaligus
-      }
-    }
-  }
-  await Promise.all(Array.from({length: SERVERS}, server));
-  return {seats, registered, over: Math.max(0, registered - QUOTA), ms: performance.now() - t0, ok: registered === QUOTA && seats === 0};
-}
-for (const mode of ['unsafe', 'atomic']) {
-  $('race-' + mode).onclick = async (ev) => {
-    ev.currentTarget.disabled = true;
-    const r = await race(mode);
-    $('out-' + mode).innerHTML = `<div style="font:700 30px 'Chivo Mono',monospace" class="${r.ok ? 'ok' : 'no'}">${fmt(r.registered)} terdaftar</div>
-      <div class="meta">kuota 100 · sisa kursi tercatat ${fmt(r.seats)} · kelebihan <strong>${fmt(r.over)}</strong> · ${(r.ms / 1000).toFixed(2)} s</div>`;
-    ev.currentTarget.disabled = false;
-  };
-}
-
-// ---------- Lab 3: thumbnail paralel (OffscreenCanvas di worker) ----------
-const thumbSrc = `
-onmessage = async (e) => {
-  const out = [];
-  for (const blob of e.data.blobs) {
-    const bmp = await createImageBitmap(blob);
-    const k = Math.min(1, 320 / Math.max(bmp.width, bmp.height));
-    const c = new OffscreenCanvas(Math.round(bmp.width * k), Math.round(bmp.height * k));
-    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
-    out.push(await (await c.convertToBlob({type: 'image/jpeg', quality: 0.82})).arrayBuffer());
-  }
-  postMessage(out, out);
-};`;
-const thumbURL = URL.createObjectURL(new Blob([thumbSrc], {type: 'text/javascript'}));
-let blobs = [];
-const canThumb = typeof OffscreenCanvas !== 'undefined' && typeof createImageBitmap !== 'undefined';
-if (!canThumb) $('thumb-out').innerHTML = '<p class="lead">Browser ini belum mendukung OffscreenCanvas di worker. Coba Chrome, Edge, atau Firefox terbaru.</p>';
-const ready = () => { $('run-thumbs').disabled = !canThumb || !blobs.length; $('thumb-out').innerHTML = blobs.length ? `<p class="lead">${blobs.length} foto siap.</p>` : ''; };
-$('photos').onchange = (e) => { blobs = [...e.target.files].filter((f) => f.type.startsWith('image/')); ready(); };
-const sampleSrc = `
-onmessage = async (e) => {
-  const out = [];
-  for (const i of e.data.ids) {
-    const c = new OffscreenCanvas(1600, 1200), g = c.getContext('2d');
-    g.fillStyle = 'hsl(' + (i * 37 % 360) + ' 45% 55%)'; g.fillRect(0, 0, 1600, 1200);
-    for (let k = 0; k < 40; k++) { g.strokeStyle = 'hsl(' + ((i * 37 + k * 11) % 360) + ' 60% ' + (30 + k % 40) + '%)'; g.lineWidth = 8; g.beginPath(); g.arc((k * 397 + i * 101) % 1600, (k * 211 + i * 53) % 1200, 40 + (k * 13) % 260, 0, 6.3); g.stroke(); }
-    out.push(await (await c.convertToBlob({type: 'image/jpeg', quality: 0.9})).arrayBuffer());
-  }
-  postMessage(out, out);
-};`;
-const sampleURL = URL.createObjectURL(new Blob([sampleSrc], {type: 'text/javascript'}));
-$('make-samples').onclick = async (ev) => {
-  if (!canThumb) return;
-  const btn = ev.currentTarget; btn.disabled = true; $('thumb-out').innerHTML = '<p class="lead">Membuat 24 foto contoh 1600×1200...</p>';
-  const n = Math.max(2, Math.min(8, CORES));
-  const ws = Array.from({length: n}, () => new Worker(sampleURL));
-  const parts = await Promise.all(ws.map((w, k) => new Promise((res) => { w.onmessage = (e) => res(e.data); w.postMessage({ids: Array.from({length: 24}, (_, i) => i).filter((i) => i % n === k)}); })));
-  ws.forEach((w) => w.terminate());
-  blobs = parts.flat().map((buf) => new Blob([buf], {type: 'image/jpeg'})); btn.disabled = false; ready();
-};
-async function thumbs(workers) {
-  const ws = Array.from({length: workers}, () => new Worker(thumbURL));
-  const groups = ws.map(() => []); blobs.forEach((b, i) => groups[i % workers].push(b));
-  const t0 = performance.now();
-  let parts;
-  try {
-    parts = await Promise.all(ws.map((w, k) => new Promise((res, rej) => { w.onmessage = (e) => res(e.data); w.onerror = (e) => rej(new Error(e.message || 'worker gagal')); w.postMessage({blobs: groups[k]}); })));
-  } finally { ws.forEach((w) => w.terminate()); }
-  const ms = performance.now() - t0;
-  return {ms, out: parts.flat().map((buf) => new Blob([buf], {type: 'image/jpeg'}))};
-}
-$('run-thumbs').onclick = async (ev) => {
-  const btn = ev.currentTarget; btn.disabled = true;
-  try {
-  const many = Math.min(8, Math.max(2, CORES));
-  $('thumb-out').innerHTML = '<p class="lead">Memproses dengan 1 worker...</p>';
-  const a = await thumbs(1);
-  $('thumb-out').innerHTML = `<p class="lead">Memproses dengan ${many} worker...</p>`;
-  const b = await thumbs(many);
-  $('thumb-out').innerHTML = `<div class="bars" style="max-width:560px">
-    <div class="bar"><span>1 worker</span><i style="width:100%"></i><em>${(a.ms / 1000).toFixed(2)} s</em></div>
-    <div class="bar"><span>${many} worker</span><i style="width:${(100 * b.ms / a.ms).toFixed(1)}%"></i><em>${(b.ms / 1000).toFixed(2)} s · ${(a.ms / b.ms).toFixed(2)}×</em></div></div>
-    <p class="lead" style="margin-top:8px">${blobs.length} foto, ${b.out.length} thumbnail jadi.</p>`;
-  $('thumbs').innerHTML = '';
-  b.out.forEach((bl) => { const img = new Image(); img.alt = 'thumbnail'; img.src = URL.createObjectURL(bl); $('thumbs').append(img); });
-  } catch (err) { $('thumb-out').innerHTML = '<p class="lead no">Gagal memproses foto: ' + esc(err.message) + '</p>'; }
-  btn.disabled = false;
-};
-}
-</script>
+  <div id="tip" class="tip" role="tooltip" hidden></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="lightbox" aria-label="Foto"><img alt=""><button class="lb-close" aria-label="Tutup"><svg class="ic"><use href="static/img/icons.svg#i-x"/></svg></button></dialog>
+  <script>window.ASSET_BASE = "static";</script>
+  <script src="static/static.js"></script>
+  <script src="static/app.js?v=2"></script>
 </body>
 </html>

@@ -1,10 +1,10 @@
 /* Activity Recap: bahasa visual "kalkulator ilmiah di atas kertas grafik".
    Satu elemen yang berani (kalkulator interaktif dengan layar LCD), sisanya tenang. */
 
-@font-face { font-family: "Bricolage"; src: url("/static/fonts/bricolage.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
-@font-face { font-family: "Jakarta"; src: url("/static/fonts/jakarta.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
-@font-face { font-family: "DSEG7"; src: url("/static/fonts/dseg7.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "DSEG14"; src: url("/static/fonts/dseg14.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Bricolage"; src: url("fonts/bricolage.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Jakarta"; src: url("fonts/jakarta.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "DSEG7"; src: url("fonts/dseg7.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "DSEG14"; src: url("fonts/dseg14.woff2") format("woff2"); font-display: swap; }
 
 :root {
   --paper: #eef2f6;
@@ -443,3 +443,5 @@ tbody tr:hover td { background: #f8fafd; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
 }
+.demo-bar { background: var(--ink); color: #dfe6f5; text-align: center; font-size: .86rem; padding: .5rem 1rem; }
+.demo-bar a { color: var(--key-yellow); font-weight: 650; }

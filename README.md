@@ -23,9 +23,16 @@ Back end dan web app portofolio kegiatan CASIO Education Indonesia (pelatihan gu
 
 ## Demo online
 
-Demo statis yang langsung bisa dibuka (rekap paralel dan thumbnail paralel berjalan di browser dengan Web Workers, plus simulasi race kuota): https://claude.ai/artifact/Q53zQyNE1j8FqBTeWqZbRt
+Versi demo statis (GitHub Pages): https://hasbienk.github.io/casio-activity-recap/
 
-Salinan halamannya ada di `docs/demo.html`.
+Tampilannya sama dengan aplikasi utama. Datanya snapshot dari database, rekap paralel berjalan di browser dengan Web Worker, dan Lab kuota menyimulasikan pendaftaran serentak di browser. Fitur yang menulis data (unggah foto, input nilai, sertifikat PDF) hanya ada di versi server.
+
+Memperbarui versi demo setelah tampilan atau data berubah:
+
+```bash
+uvicorn app.main:app --port 8000      # di terminal lain
+python -m scripts.build_static        # menulis ulang folder docs/
+```
 
 ## Arsitektur
 
