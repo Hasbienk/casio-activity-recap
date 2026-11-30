@@ -146,7 +146,7 @@ def list_events(kind: str | None = None, q: str | None = None, province: str | N
     with db.conn() as c:
         rows = c.execute(
             f"""
-            SELECT e.*, (SELECT COUNT(*) FROM media m WHERE m.event_id=e.id AND m.status='ready') AS photos,
+            SELECT e.*, (SELECT m.thumb_md FROM media m WHERE m.event_id=e.id AND m.status='ready' ORDER BY m.id LIMIT 1) AS cover_thumb, (SELECT COUNT(*) FROM media m WHERE m.event_id=e.id AND m.status='ready') AS photos,
                    (SELECT COUNT(*) FROM registrations r WHERE r.event_id=e.id) AS registered,
                    (SELECT COUNT(DISTINCT person_id) FROM scores s WHERE s.event_id=e.id) AS scored
             FROM events e WHERE {' AND '.join(where)}
@@ -163,7 +163,7 @@ def get_event(event_id: int):
     with db.conn() as c:
         ev = c.execute(
             """
-            SELECT e.*, (SELECT COUNT(*) FROM registrations r WHERE r.event_id=e.id) AS registered,
+            SELECT e.*, (SELECT m.thumb_md FROM media m WHERE m.event_id=e.id AND m.status='ready' ORDER BY m.id LIMIT 1) AS cover_thumb, (SELECT COUNT(*) FROM registrations r WHERE r.event_id=e.id) AS registered,
                    (SELECT COUNT(DISTINCT person_id) FROM scores s WHERE s.event_id=e.id) AS scored,
                    (SELECT array_agg(DISTINCT round) FROM scores s WHERE s.event_id=e.id) AS rounds,
                    (SELECT COUNT(*) FROM certificates ct WHERE ct.event_id=e.id) AS certificates

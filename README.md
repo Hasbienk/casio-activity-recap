@@ -169,4 +169,5 @@ docs/                  panduan deploy
 - Leaderboard diperbarui otomatis setiap 4 detik, dengan animasi saat urutan berubah.
 - Lab kuota menampilkan kursi yang terisi dan yang kebobolan.
 - Font (Bricolage Grotesque, Plus Jakarta Sans, DSEG) dan ikon (Lucide) disimpan di `app/static`, jadi tidak bergantung pada CDN. Peta dari Natural Earth (domain publik).
-- Logo mitra: simpan file resmi (jika sudah ada izin) sebagai `app/static/img/partner-logo.svg`, maka logo otomatis tampil di footer.
+- Logo CASIO: simpan file logo resmi dari tim CASIO sebagai `app/static/img/partner-logo.svg` (atau `.png`). Logo otomatis tampil di header dan footer.
+- Foto kegiatan: unggah lewat tab Kelola di halaman kegiatan. Foto pertama otomatis jadi sampul kartu dan banner kegiatan itu.

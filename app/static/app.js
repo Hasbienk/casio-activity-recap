@@ -105,6 +105,7 @@ const CURVES = [
   { f: (x) => Math.sin(x) + Math.sin(2.3 * x) * 0.6, t: "y = sin x + 0,6 sin 2,3x" },
 ];
 function cover(e, w = 320, h = 160) {
+  if (e.cover_thumb) return `<img src="/files/thumbs/${esc(e.cover_thumb)}" alt="Foto ${esc(e.title)}" loading="lazy">`;
   const c = KIND_COLOR[e.kind] || "#2f5bd3", bg = KIND_TINT[e.kind] || "#eef2fd";
   const cv = CURVES[(e.id * 7 + 3) % CURVES.length];
   const ux = w / 12, uy = h / 6.4, cx = w / 2, cy = h / 2;
