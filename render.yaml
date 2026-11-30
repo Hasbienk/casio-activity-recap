@@ -1,0 +1,31 @@
+# Blueprint Render: Dashboard > New > Blueprint > pilih repo ini.
+databases:
+  - name: casio-db
+    plan: free
+    databaseName: casio
+    user: casio
+
+services:
+  - type: web
+    name: casio-activity-recap
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # seed hanya mengisi data jika database masih kosong
+    startCommand: python -m scripts.seed && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: casio-db
+          property: connectionString
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: WORKER_PROCESSES
+        value: "2"
+      - key: EMBEDDED_WORKER
+        value: "1"
+      - key: DB_POOL_MAX
+        value: "10"

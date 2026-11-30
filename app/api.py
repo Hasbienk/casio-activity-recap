@@ -1,0 +1,400 @@
+"""REST API CASIO Activity Recap."""
+from __future__ import annotations
+
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+from . import config, db, services
+from .worker import queue
+
+router = APIRouter(prefix="/api")
+
+ALLOWED_IMAGES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+
+# Nama siswa tanpa persetujuan orang tua ditampilkan sebagai inisial (UU PDP Pasal 25).
+DISPLAY_NAME = """
+    CASE WHEN p.role = 'student' AND NOT p.guardian_consent
+         THEN regexp_replace(p.full_name, '(\\S)\\S*', '\\1.', 'g')
+         ELSE p.full_name END
+"""
+
+
+def require_admin(x_admin_token: str | None = Header(default=None)) -> None:
+    if x_admin_token != config.ADMIN_TOKEN:
+        raise HTTPException(401, "Token admin salah atau tidak ada (header X-Admin-Token).")
+
+
+def _iso(row: dict) -> dict:
+    return {k: (v.isoformat() if hasattr(v, "isoformat") else
+                float(v) if isinstance(v, Decimal) else v) for k, v in row.items()}
+
+
+# ---------------------------------------------------------------- umum
+@router.get("/health")
+def health():
+    with db.conn() as c:
+        c.execute("SELECT 1")
+    return {"ok": True, "worker_processes": config.WORKER_PROCESSES,
+            "embedded_worker": config.EMBEDDED_WORKER}
+
+
+@router.get("/stats")
+def stats():
+    with db.conn() as c:
+        counts = c.execute(
+            """
+            SELECT (SELECT COUNT(*) FROM events) AS events,
+                   (SELECT COUNT(*) FROM events WHERE kind='training') AS trainings,
+                   (SELECT COUNT(*) FROM events WHERE kind='competition') AS competitions,
+                   (SELECT COUNT(*) FROM schools) AS schools,
+                   (SELECT COUNT(*) FROM people WHERE role='teacher') AS teachers,
+                   (SELECT COUNT(*) FROM people WHERE role='student') AS students,
+                   (SELECT COUNT(*) FROM scores) AS scores,
+                   (SELECT COUNT(*) FROM media) AS media,
+                   (SELECT COUNT(*) FROM certificates) AS certificates
+            """
+        ).fetchone()
+        jobs = c.execute("SELECT status, COUNT(*) AS n FROM jobs GROUP BY status").fetchall()
+        provinces = c.execute(
+            "SELECT province, COUNT(*) AS n FROM events WHERE province IS NOT NULL "
+            "GROUP BY province ORDER BY n DESC").fetchall()
+    return {**counts, "jobs": {r["status"]: r["n"] for r in jobs}, "provinces": provinces}
+
+
+# ---------------------------------------------------------------- kegiatan
+class EventIn(BaseModel):
+    title: str = Field(min_length=3, max_length=200)
+    kind: str = Field(pattern="^(training|competition|program)$")
+    start_date: date
+    end_date: date | None = None
+    location: str | None = None
+    province: str | None = None
+    description: str | None = None
+    source_url: str | None = None
+    quota: int | None = Field(default=None, ge=0)
+
+
+@router.get("/events")
+def list_events(kind: str | None = None, q: str | None = None, province: str | None = None,
+                limit: int = Query(50, le=200), offset: int = 0):
+    where, args = ["TRUE"], []
+    if kind:
+        where.append("kind = %s"); args.append(kind)
+    if province:
+        where.append("province = %s"); args.append(province)
+    if q:
+        where.append("(title ILIKE %s OR location ILIKE %s)"); args += [f"%{q}%", f"%{q}%"]
+    with db.conn() as c:
+        rows = c.execute(
+            f"""
+            SELECT e.*, (SELECT COUNT(*) FROM media m WHERE m.event_id=e.id AND m.status='ready') AS photos,
+                   (SELECT COUNT(*) FROM registrations r WHERE r.event_id=e.id) AS registered,
+                   (SELECT COUNT(DISTINCT person_id) FROM scores s WHERE s.event_id=e.id) AS scored
+            FROM events e WHERE {' AND '.join(where)}
+            ORDER BY start_date DESC LIMIT %s OFFSET %s
+            """, args + [limit, offset]).fetchall()
+    return [_iso(r) for r in rows]
+
+
+@router.get("/events/{event_id}")
+def get_event(event_id: int):
+    views = services.increment_views(event_id)  # counter atomic
+    if views is None:
+        raise HTTPException(404, "Kegiatan tidak ditemukan.")
+    with db.conn() as c:
+        ev = c.execute(
+            """
+            SELECT e.*, (SELECT COUNT(*) FROM registrations r WHERE r.event_id=e.id) AS registered,
+                   (SELECT COUNT(DISTINCT person_id) FROM scores s WHERE s.event_id=e.id) AS scored,
+                   (SELECT array_agg(DISTINCT round) FROM scores s WHERE s.event_id=e.id) AS rounds,
+                   (SELECT COUNT(*) FROM certificates ct WHERE ct.event_id=e.id) AS certificates
+            FROM events e WHERE e.id=%s
+            """, (event_id,)).fetchone()
+    return _iso(ev)
+
+
+@router.post("/events", dependencies=[Depends(require_admin)], status_code=201)
+def create_event(ev: EventIn):
+    slug = f"{ev.start_date.isoformat()}-{uuid.uuid4().hex[:6]}"
+    with db.conn() as c:
+        row = c.execute(
+            """
+            INSERT INTO events (slug, title, kind, start_date, end_date, location, province,
+                                description, source_url, quota, seats_left)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
+            """,
+            (slug, ev.title, ev.kind, ev.start_date, ev.end_date, ev.location, ev.province,
+             ev.description, ev.source_url, ev.quota, ev.quota)).fetchone()
+    return _iso(row)
+
+
+# ---------------------------------------------------------------- pendaftaran (kuota atomic)
+class RegisterIn(BaseModel):
+    person_id: int
+
+
+@router.post("/events/{event_id}/register", status_code=201)
+def register(event_id: int, body: RegisterIn):
+    try:
+        return services.register(event_id, body.person_id)
+    except services.QuotaFull:
+        raise HTTPException(409, "Kuota sudah penuh.")
+    except services.AlreadyRegistered:
+        raise HTTPException(409, "Peserta sudah terdaftar.")
+
+
+# ---------------------------------------------------------------- nilai (optimistic locking)
+class ScoreIn(BaseModel):
+    person_id: int
+    round: str = Field(default="final", max_length=40)
+    score: Decimal = Field(ge=0, le=100)
+    judge: str = Field(min_length=1, max_length=80)
+    expected_version: int | None = None
+
+
+@router.post("/events/{event_id}/scores", dependencies=[Depends(require_admin)])
+def save_score(event_id: int, body: ScoreIn):
+    try:
+        return services.save_score(event_id, body.person_id, body.round, body.score,
+                                   body.judge, body.expected_version)
+    except services.VersionConflict as conflict:
+        raise HTTPException(409, {"message": "Nilai sudah diubah juri lain. Muat ulang dulu.",
+                                  "current": _iso(conflict.current) if conflict.current else None})
+
+
+@router.get("/events/{event_id}/scores/{person_id}")
+def get_score(event_id: int, person_id: int, round: str = "final"):
+    with db.conn() as c:
+        row = c.execute("SELECT score, version, judged_by, updated_at FROM scores "
+                        "WHERE event_id=%s AND person_id=%s AND round=%s",
+                        (event_id, person_id, round)).fetchone()
+    return _iso(row) if row else {"score": None, "version": None}
+
+
+@router.get("/events/{event_id}/leaderboard")
+def leaderboard(event_id: int, round: str = "final", limit: int = Query(20, le=500)):
+    with db.conn() as c:
+        rows = c.execute(
+            f"""
+            SELECT l.rank, l.person_id, {DISPLAY_NAME} AS name, l.school_name, l.score, l.computed_at
+            FROM leaderboard l JOIN people p ON p.id = l.person_id
+            WHERE l.event_id=%s AND l.round=%s ORDER BY l.rank, l.person_id LIMIT %s
+            """, (event_id, round, limit)).fetchall()
+    return [_iso(r) for r in rows]
+
+
+@router.post("/events/{event_id}/leaderboard/rebuild", dependencies=[Depends(require_admin)], status_code=202)
+def rebuild_leaderboard(event_id: int):
+    job = queue.enqueue("leaderboard", {"event_id": event_id}, priority=20,
+                        dedupe_key=f"leaderboard:{event_id}")
+    return {"job_id": job}
+
+
+@router.get("/events/{event_id}/participants")
+def participants(event_id: int, limit: int = Query(100, le=1000)):
+    with db.conn() as c:
+        rows = c.execute(
+            f"""
+            SELECT p.id, {DISPLAY_NAME} AS name, p.role, p.grade, s.name AS school
+            FROM registrations r JOIN people p ON p.id=r.person_id
+            LEFT JOIN schools s ON s.id=p.school_id
+            WHERE r.event_id=%s ORDER BY r.id LIMIT %s
+            """, (event_id, limit)).fetchall()
+    return rows
+
+
+# ---------------------------------------------------------------- media (antrian + worker paralel)
+@router.post("/events/{event_id}/media", dependencies=[Depends(require_admin)], status_code=202)
+async def upload_media(event_id: int, files: list[UploadFile] = File(...)):
+    """Terima file secepatnya, lalu serahkan thumbnail ke worker (satu foto = satu tugas)."""
+    original = config.MEDIA_ROOT / "original"
+    original.mkdir(parents=True, exist_ok=True)
+    accepted, rejected = [], []
+    for f in files:
+        ext = ALLOWED_IMAGES.get(f.content_type or "")
+        data = await f.read()
+        if not ext or len(data) > config.MAX_UPLOAD_MB * 1024 * 1024:
+            rejected.append(f.filename)
+            continue
+        stored = f"{uuid.uuid4().hex}.{ext}"
+        (original / stored).write_bytes(data)
+        with db.conn() as c:
+            row = c.execute(
+                "INSERT INTO media (event_id, filename, stored_name, mime, size_bytes) "
+                "VALUES (%s,%s,%s,%s,%s) RETURNING id",
+                (event_id, f.filename, stored, f.content_type, len(data))).fetchone()
+            queue.enqueue("thumbnail", {"media_id": row["id"], "stored_name": stored},
+                          priority=10, conn=c)
+        accepted.append(row["id"])
+    return {"accepted": accepted, "rejected": rejected,
+            "message": "File diterima. Thumbnail diproses paralel di latar."}
+
+
+@router.get("/events/{event_id}/media")
+def list_media(event_id: int):
+    with db.conn() as c:
+        rows = c.execute(
+            "SELECT id, filename, status, width, height, thumb_sm, thumb_md, created_at "
+            "FROM media WHERE event_id=%s AND public ORDER BY id", (event_id,)).fetchall()
+    return [_iso(r) for r in rows]
+
+
+# ---------------------------------------------------------------- sertifikat
+@router.post("/events/{event_id}/certificates", dependencies=[Depends(require_admin)], status_code=202)
+def issue_certificates(event_id: int):
+    job = queue.enqueue("certificates", {"event_id": event_id}, priority=50,
+                        dedupe_key=f"certificates:{event_id}")
+    return {"job_id": job}
+
+
+@router.get("/events/{event_id}/certificates")
+def list_certificates(event_id: int, limit: int = Query(50, le=1000)):
+    with db.conn() as c:
+        rows = c.execute(
+            f"SELECT ct.code, {DISPLAY_NAME} AS name, ct.issued_at FROM certificates ct "
+            "JOIN people p ON p.id=ct.person_id WHERE ct.event_id=%s ORDER BY ct.id LIMIT %s",
+            (event_id, limit)).fetchall()
+    return [_iso(r) for r in rows]
+
+
+@router.get("/certificates/{code}")
+def verify_certificate(code: str):
+    with db.conn() as c:
+        row = c.execute(
+            f"""SELECT ct.code, ct.issued_at, {DISPLAY_NAME} AS name, e.title, e.start_date
+                FROM certificates ct JOIN people p ON p.id=ct.person_id
+                JOIN events e ON e.id=ct.event_id WHERE ct.code=%s""", (code.upper(),)).fetchone()
+    if not row:
+        raise HTTPException(404, "Sertifikat tidak ditemukan.")
+    return {"valid": True, **_iso(row), "pdf": f"/api/certificates/{row['code']}/pdf"}
+
+
+@router.get("/certificates/{code}/pdf")
+def certificate_pdf(code: str):
+    path = config.CERT_ROOT / f"{code.upper()}.pdf"
+    if not path.exists() or not code.isalnum():
+        raise HTTPException(404, "File sertifikat tidak ada.")
+    return FileResponse(path, media_type="application/pdf")
+
+
+# ---------------------------------------------------------------- poin guru
+@router.get("/teachers/leaderboard")
+def teacher_leaderboard(limit: int = Query(30, le=200)):
+    with db.conn() as c:
+        rows = c.execute("SELECT * FROM teacher_points_mv ORDER BY total_points DESC, person_id "
+                         "LIMIT %s", (limit,)).fetchall()
+    return rows
+
+
+@router.post("/teachers/leaderboard/refresh", dependencies=[Depends(require_admin)], status_code=202)
+def refresh_teacher_leaderboard():
+    return {"job_id": queue.enqueue("teacher_points", {}, priority=30, dedupe_key="teacher_points")}
+
+
+# ---------------------------------------------------------------- pencarian
+@router.get("/search")
+def search(q: str = Query(min_length=2, max_length=60)):
+    like = f"%{q}%"
+    with db.conn() as c:
+        events = c.execute("SELECT id, title, start_date, kind FROM events WHERE title ILIKE %s "
+                           "ORDER BY start_date DESC LIMIT 10", (like,)).fetchall()
+        schools = c.execute("SELECT id, name, city, province FROM schools WHERE name ILIKE %s "
+                            "ORDER BY name LIMIT 10", (like,)).fetchall()
+        people = c.execute(
+            f"""SELECT p.id, {DISPLAY_NAME} AS name, p.role, s.name AS school FROM people p
+                LEFT JOIN schools s ON s.id=p.school_id
+                WHERE p.full_name ILIKE %s AND (p.role <> 'student' OR p.guardian_consent)
+                ORDER BY p.full_name LIMIT 10""", (like,)).fetchall()
+    return {"events": [_iso(e) for e in events], "schools": schools, "people": people}
+
+
+# ---------------------------------------------------------------- rekap paralel + tugas
+class RecapIn(BaseModel):
+    workers: int = Field(default=2, ge=1, le=16)
+    passing: float = Field(default=60, ge=0, le=100)
+
+
+@router.post("/reports/recap", status_code=202)
+def start_recap(body: RecapIn):
+    return {"job_id": queue.enqueue("recap", body.model_dump(), priority=60)}
+
+
+@router.get("/jobs/{job_id}")
+def job_status(job_id: int):
+    row = queue.get(job_id)
+    if not row:
+        raise HTTPException(404, "Tugas tidak ditemukan.")
+    return queue.to_json(row)
+
+
+@router.get("/jobs")
+def list_jobs(status: str | None = None, limit: int = Query(20, le=200)):
+    with db.conn() as c:
+        rows = c.execute(
+            "SELECT id, kind, status, priority, attempts, worker, created_at, started_at, finished_at "
+            "FROM jobs WHERE (%s::text IS NULL OR status=%s) ORDER BY id DESC LIMIT %s",
+            (status, status, limit)).fetchall()
+    return [_iso(r) for r in rows]
+
+
+# ---------------------------------------------------------------- Lab PDC: uji race kuota
+class RaceIn(BaseModel):
+    mode: str = Field(pattern="^(unsafe|atomic)$")
+    registrants: int = Field(default=500, ge=10, le=3000)
+    quota: int = Field(default=100, ge=1, le=1000)
+    concurrency: int = Field(default=16, ge=2, le=64)
+
+
+@router.post("/lab/race")
+def lab_race(body: RaceIn):
+    """Ribuan pendaftar serentak memperebutkan kuota. Bandingkan versi salah dan benar."""
+    with db.conn() as c:
+        ids = [r["id"] for r in c.execute(
+            "SELECT id FROM people WHERE role='student' ORDER BY id LIMIT %s",
+            (body.registrants,)).fetchall()]
+        if len(ids) < body.registrants:
+            raise HTTPException(400, f"Data siswa hanya {len(ids)}. Jalankan seed dulu.")
+        ev = c.execute(
+            "INSERT INTO events (slug, title, kind, start_date, quota, seats_left, description) "
+            "VALUES (%s, 'Lab PDC: uji race kuota', 'program', CURRENT_DATE, %s, %s, 'sementara') "
+            "RETURNING id", (f"lab-{uuid.uuid4().hex[:8]}", body.quota, body.quota)).fetchone()
+    event_id = ev["id"]
+    pool = db.make_pool(body.concurrency + 1)
+
+    def attempt(pid: int) -> bool:
+        if body.mode == "unsafe":
+            return services.register_unsafe(event_id, pid, pool=pool)
+        try:
+            services.register(event_id, pid, pool=pool)
+            return True
+        except (services.QuotaFull, services.AlreadyRegistered):
+            return False
+
+    t0 = time.perf_counter()
+    try:
+        with ThreadPoolExecutor(max_workers=body.concurrency) as ex:
+            accepted = sum(ex.map(attempt, ids))
+        with db.conn() as c:
+            final = c.execute(
+                "SELECT seats_left, (SELECT COUNT(*) FROM registrations WHERE event_id=%s) AS registered "
+                "FROM events WHERE id=%s", (event_id, event_id)).fetchone()
+            c.execute("DELETE FROM events WHERE id=%s", (event_id,))
+    finally:
+        pool.close()
+    registered = final["registered"]
+    return {
+        "mode": body.mode, "registrants": body.registrants, "quota": body.quota,
+        "concurrency": body.concurrency, "accepted_responses": accepted,
+        "registered": registered, "seats_left": final["seats_left"],
+        "oversold": max(0, registered - body.quota),
+        "correct": registered <= body.quota and final["seats_left"] == body.quota - registered,
+        "seconds": round(time.perf_counter() - t0, 3),
+    }

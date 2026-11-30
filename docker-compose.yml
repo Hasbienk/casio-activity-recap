@@ -1,0 +1,43 @@
+# Menjalankan semuanya di laptop: docker compose up --build
+# Buka http://localhost:8000
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: casio
+      POSTGRES_PASSWORD: casio
+      POSTGRES_DB: casio
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U casio"]
+      interval: 3s
+      retries: 20
+
+  web:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://casio:casio@db:5432/casio
+      ADMIN_TOKEN: casio-admin-dev
+      EMBEDDED_WORKER: "0"          # worker dijalankan sebagai service terpisah di bawah
+    ports: ["8000:8000"]
+    volumes: [media:/app/data]
+    depends_on:
+      db: {condition: service_healthy}
+
+  worker:
+    build: .
+    command: python -m app.worker.runner
+    environment:
+      DATABASE_URL: postgresql://casio:casio@db:5432/casio
+      ADMIN_TOKEN: casio-admin-dev
+      WORKER_PROCESSES: "4"
+    volumes: [media:/app/data]
+    depends_on:
+      db: {condition: service_healthy}
+    deploy:
+      replicas: 2                   # dua worker berbagi satu antrian (SKIP LOCKED)
+
+volumes:
+  pgdata:
+  media:
