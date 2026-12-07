@@ -440,6 +440,57 @@ tbody tr:hover td { background: #f8fafd; }
   .key { font-size: .64rem; }
   th, td { padding: .6rem .6rem; }
 }
+/* ---------------------------------------------------------------- HP */
+.show-sm { display: none; }
+@media (max-width: 820px) {
+  .search { display: none; }
+  .topbar.open .search { display: flex; }
+  .section { margin-top: 2.75rem; }
+}
+@media (max-width: 640px) {
+  .hide-sm { display: none; }
+  .show-sm { display: inline; }
+  .topbar-in { padding: .55rem 1rem; }
+  .brand-text small { display: none; }
+  main { padding-left: 1rem; padding-right: 1rem; }
+  h1 { font-size: 2rem; }
+  .hero { padding-top: .5rem; }
+  .hero .lede { font-size: 1.02rem; }
+  .hero .actions { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  .hero .actions .btn { padding: .7rem .6rem; }
+  .hero .facts { gap: .5rem 1.2rem; font-size: .88rem; }
+  .panel { padding: 1rem; border-radius: 14px; }
+  .map svg .map-label { font-size: 19px; stroke-width: 5px; }
+  .section-head { margin-bottom: .9rem; }
+  .section-head .legend { width: 100%; margin: 0; }
+  .events { grid-template-columns: 1fr; gap: 1rem; }
+  .ev .cover { aspect-ratio: 16 / 7; }
+  .filterbar { flex-direction: column; align-items: stretch; }
+  .filterbar form input { flex: 1; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: .2rem; }
+  .chip { white-space: nowrap; }
+  .tiles .tile { padding: .6rem; }
+  .tile .lcd.small .lcd-value { font-size: 1.35rem; }
+  .tile .t-label { font-size: .78rem; }
+  .podium { grid-template-columns: repeat(3, 1fr); gap: .45rem; align-items: stretch; }
+  .podium .step .who { height: 100%; }
+  .podium .step.r1 .who { border: 2px solid var(--key-yellow); }
+  .podium .step.r1 { order: 0; }
+  .podium .step .who { padding: .7rem .4rem; border-radius: 12px; }
+  .podium .step .school { display: none; }
+  .podium .step .nm { font-size: .85rem; }
+  .podium .step .sc { font-size: 1.05rem; }
+  .podium .step .medal { width: 34px; height: 34px; font-size: 1rem; }
+  .lb-tools { align-items: stretch; flex-direction: column; }
+  .compare .panel pre { font-size: .78rem; }
+  .speed { grid-template-columns: 1fr; }
+  .cert { padding: 2rem 1.2rem; }
+  .cert .who { font-size: 1.6rem; }
+  .cert form input { width: 100% !important; }
+  .how { grid-template-columns: 1fr 1fr; }
+  #toast { left: 1rem; right: 1rem; transform: translateY(140%); max-width: none; }
+  #toast.show { transform: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
 }

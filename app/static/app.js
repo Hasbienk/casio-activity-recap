@@ -58,6 +58,19 @@ async function waitJob(id, onTick) {
   throw new Error("Tugas belum selesai setelah 7 menit. Cek halaman Admin.");
 }
 
+/* Gambar ulang grafik saat lebar wadahnya berubah (HP diputar, jendela diubah ukurannya). */
+function responsive(el, draw) {
+  draw();
+  if (!("ResizeObserver" in window)) return;
+  let w = el.clientWidth, t = null;
+  const ro = new ResizeObserver(() => {
+    if (!document.body.contains(el)) return ro.disconnect();
+    if (Math.abs(el.clientWidth - w) < 24) return;
+    w = el.clientWidth; clearTimeout(t); t = setTimeout(draw, 150);
+  });
+  ro.observe(el);
+}
+
 /* ---------------------------------------------------------------- tooltip */
 const tip = document.getElementById("tip");
 function showTip(ev, html) {
@@ -158,8 +171,9 @@ const lcd = (label, value, cls = "") => `<div class="lcd ${cls}">
 const emptyState = (ic, text, extra = "") => `<div class="empty">${icon(ic)}<p>${text}</p>${extra}</div>`;
 
 /* ---------------------------------------------------------------- grafik */
-function timelineChart(items) {
-  const W = 1000, H = 270, L = 112, R = 30, T = 26, B = 34;
+function timelineChart(items, W = 1000) {
+  const narrow = W < 560;                       // di HP: grafik digambar ulang sesuai lebar layar
+  const H = narrow ? 300 : 270, L = narrow ? 74 : 112, R = narrow ? 14 : 30, T = 26, B = 34;
   const lanes = ["training", "competition", "program"];
   const laneY = (k) => T + 30 + lanes.indexOf(k) * ((H - T - B - 50) / 2);
   const ts = items.map((e) => +new Date(e.start_date));
@@ -167,11 +181,11 @@ function timelineChart(items) {
   const x0 = Math.min(...ts) - pad, x1 = Math.max(...ts) + pad;
   const sx = (t) => L + ((t - x0) / (x1 - x0)) * (W - L - R);
   const max = Math.max(...items.map((e) => e.reported || 0), 1);
-  const rr = (n) => 6 + 24 * Math.sqrt((n || 0) / max);
+  const rr = (n) => (narrow ? 5 : 6) + (narrow ? 15 : 24) * Math.sqrt((n || 0) / max);
   let years = "";
   for (let y = new Date(x0).getFullYear() + 1; y <= new Date(x1).getFullYear(); y++) {
     const x = sx(+new Date(`${y}-01-01T00:00:00`));
-    years += `<line class="grid-line" x1="${x}" x2="${x}" y1="${T - 6}" y2="${H - B}"/><text x="${x + 6}" y="${H - B + 20}">${y}</text>`;
+    years += `<line class="grid-line" x1="${x}" x2="${x}" y1="${T - 6}" y2="${H - B}"/><text x="${x + 4}" y="${H - B + 20}">${narrow ? "’" + String(y).slice(2) : y}</text>`;
   }
   const laneLines = lanes.map((k) => `<line class="grid-line" x1="${L - 8}" x2="${W - R}" y1="${laneY(k)}" y2="${laneY(k)}" stroke-dasharray="2 5"/>
     <text class="lane-label" x="0" y="${laneY(k) + 4}">${KIND[k]}</text>`).join("");
@@ -181,13 +195,16 @@ function timelineChart(items) {
     return `<circle class="dot" data-tip data-id="${e.id}" tabindex="0" role="link" aria-label="${esc(e.title)}, ${fmtDate(e.start_date)}"
       cx="${x}" cy="${y}" r="${REDUCED ? r : 0}" data-r="${r}" fill="${KIND_COLOR[e.kind]}" fill-opacity=".9"/>`;
   }).join("");
-  const labels = sorted.filter((e) => rr(e.reported) > 12).map((e) =>
+  const labels = sorted.filter((e) => rr(e.reported) > (narrow ? 9 : 12)).map((e) =>
     `<text class="dot-label" x="${sx(+new Date(e.start_date))}" y="${laneY(e.kind) - rr(e.reported) - 7}" text-anchor="middle" style="pointer-events:none">${fmt(e.reported)}</text>`).join("");
   return `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Linimasa kegiatan">${years}${laneLines}${dots}${labels}</svg>`;
 }
 
 function mountTimeline(el, items) {
-  el.innerHTML = timelineChart(items);
+  responsive(el, () => drawTimeline(el, items));
+}
+function drawTimeline(el, items) {
+  el.innerHTML = timelineChart(items, Math.max(320, Math.round(el.clientWidth)));
   const byId = Object.fromEntries(items.map((e) => [e.id, e]));
   bindTips(el, (d) => {
     const e = byId[d.dataset.id];
@@ -226,6 +243,7 @@ async function mountMap(el, provinces) {
 }
 
 function histogram(buckets, { pass = 60, W = 600, H = 250 } = {}) {
+  const narrow = W < 460;
   const L = 44, R = 10, T = 16, B = 34;
   const max = Math.max(...buckets.map((b) => b.n), 1);
   const nice = Math.pow(10, Math.floor(Math.log10(max)));
@@ -238,15 +256,19 @@ function histogram(buckets, { pass = 60, W = 600, H = 250 } = {}) {
     const x = L + i * bw + 1, y = sy(b.n), h = H - B - y;
     const fill = b.from >= pass ? "#2f5bd3" : "#9fb3ea";
     return `<rect class="bar" data-tip data-i="${i}" tabindex="0" x="${x}" width="${bw - 2}" y="${REDUCED ? y : H - B}" height="${REDUCED ? h : 0}" data-y="${y}" data-h="${h}" rx="4" fill="${fill}"/>
-      <text x="${x + bw / 2 - 1}" y="${H - B + 18}" text-anchor="middle">${b.from}</text>`;
+      ${narrow && i % 2 ? "" : `<text x="${x + bw / 2 - 1}" y="${H - B + 18}" text-anchor="middle">${b.from}</text>`}`;
   }).join("");
   const px = L + (pass / 100) * (W - L - R);
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sebaran nilai">${grid}${bars}
     <line x1="${px}" x2="${px}" y1="${T - 6}" y2="${H - B}" stroke="#182033" stroke-width="1.5" stroke-dasharray="4 4"/>
-    <text x="${px + 6}" y="${T + 4}" style="fill:#182033;font-weight:700">Batas lulus ${pass}</text></svg>`;
+    <text x="${px + 6}" y="${T + 4}" style="fill:#182033;font-weight:700"${px + 120 > W ? ' text-anchor="end" dx="-12"' : ""}>${narrow ? "Lulus ≥ " : "Batas lulus "}${pass}</text></svg>`;
 }
-function mountHistogram(el, buckets, opt) {
-  el.innerHTML = histogram(buckets, opt);
+function mountHistogram(el, buckets, opt = {}) {
+  responsive(el, () => drawHistogram(el, buckets, opt));
+}
+function drawHistogram(el, buckets, opt) {
+  const W = Math.max(300, Math.round(el.clientWidth));
+  el.innerHTML = histogram(buckets, { ...opt, W, H: Math.round(Math.min(300, Math.max(220, W * 0.55))) });
   bindTips(el, (d) => { const b = buckets[d.dataset.i]; return `<strong>Nilai ${b.from} sampai ${b.to}</strong>${fmt(b.n)} peserta`; });
   if (!REDUCED) onVisible(el, () => $$(".bar", el).forEach((b, i) => setTimeout(() => { b.setAttribute("y", b.dataset.y); b.setAttribute("height", b.dataset.h); }, 40 * i)));
 }
@@ -451,9 +473,9 @@ const pages = {
       <div class="teacher-top">${top.map((r, i) => `<div class="tcard"><span class="medal">${i + 1}</span><span class="nm">${esc(r.full_name)}</span>
         <span class="pts">${fmt(r.total_points)}</span><span class="sub">${esc(r.school_name)}, ${esc(r.province)}</span></div>`).join("")}</div>
       <div class="panel flush table-wrap"><table>
-        <thead><tr><th class="num">Peringkat</th><th>Guru</th><th>Sekolah</th><th class="num">Aktivitas</th><th class="num">Poin</th><th class="bar-cell"><span class="sr">Perbandingan</span></th></tr></thead>
-        <tbody>${rows.slice(3).map((r, i) => `<tr><td class="num rank-cell">${i + 4}</td><td>${esc(r.full_name)}</td><td>${esc(r.school_name)}<br><small>${esc(r.province)}</small></td>
-          <td class="num">${fmt(r.activities)}</td><td class="num"><b>${fmt(r.total_points)}</b></td><td class="bar-cell"><div class="hbar"><i style="width:${(100 * r.total_points / max).toFixed(1)}%"></i></div></td></tr>`).join("")}</tbody>
+        <thead><tr><th class="num">#</th><th>Guru</th><th class="hide-sm">Sekolah</th><th class="num hide-sm">Aktivitas</th><th class="num">Poin</th><th class="bar-cell hide-sm"><span class="sr">Perbandingan</span></th></tr></thead>
+        <tbody>${rows.slice(3).map((r, i) => `<tr><td class="num rank-cell">${i + 4}</td><td>${esc(r.full_name)}<small class="show-sm"><br>${esc(r.school_name)}</small></td><td class="hide-sm">${esc(r.school_name)}<br><small>${esc(r.province)}</small></td>
+          <td class="num hide-sm">${fmt(r.activities)}</td><td class="num"><b>${fmt(r.total_points)}</b></td><td class="bar-cell hide-sm"><div class="hbar"><i style="width:${(100 * r.total_points / max).toFixed(1)}%"></i></div></td></tr>`).join("")}</tbody>
       </table></div>
     </div>`;
   },
@@ -580,8 +602,8 @@ RETURNING seats_left</pre>
     const loadJobs = async () => {
       const jobs = await api("/jobs?limit=20");
       const label = { queued: "Menunggu", running: "Berjalan", done: "Selesai", failed: "Gagal" };
-      $("#jobs").innerHTML = jobs.length ? `<table><thead><tr><th>ID</th><th>Jenis tugas</th><th>Status</th><th>Worker</th><th>Dibuat</th></tr></thead><tbody>
-        ${jobs.map((j) => `<tr><td>${j.id}</td><td>${esc(j.kind)}</td><td><span class="badge ${j.status === "done" ? "ok" : j.status === "failed" ? "bad" : ""}">${label[j.status] || esc(j.status)}</span></td><td>${esc(j.worker || "-")}</td><td>${new Date(j.created_at).toLocaleString("id-ID")}</td></tr>`).join("")}
+      $("#jobs").innerHTML = jobs.length ? `<table><thead><tr><th>ID</th><th>Jenis tugas</th><th>Status</th><th class="hide-sm">Worker</th><th class="hide-sm">Dibuat</th></tr></thead><tbody>
+        ${jobs.map((j) => `<tr><td>${j.id}</td><td>${esc(j.kind)}</td><td><span class="badge ${j.status === "done" ? "ok" : j.status === "failed" ? "bad" : ""}">${label[j.status] || esc(j.status)}</span></td><td class="hide-sm">${esc(j.worker || "-")}</td><td class="hide-sm">${new Date(j.created_at).toLocaleString("id-ID")}</td></tr>`).join("")}
         </tbody></table>` : emptyState("layers", "Belum ada tugas. Tugas muncul setelah unggah foto, input nilai, atau rekap.");
     };
     $("#reload-jobs").onclick = () => loadJobs().catch((e) => toast(e.message, true));
@@ -642,9 +664,9 @@ function showRecap(r) {
   const pmax = Math.max(...prov.map((p) => p.participants), 1);
   $("#recap-out").innerHTML = `<div class="section-head" style="margin-top:2.5rem"><div><h2>Hasil rekap</h2><p>${r.workers} worker, ${r.seconds} detik.</p></div></div>
     <div class="cols">
-      <div class="panel flush table-wrap"><table><thead><tr><th>Provinsi</th><th class="num">Peserta</th><th class="num">Rata-rata</th><th class="num">Lulus</th><th class="bar-cell"><span class="sr">Perbandingan</span></th></tr></thead>
+      <div class="panel flush table-wrap"><table><thead><tr><th>Provinsi</th><th class="num">Peserta</th><th class="num">Rata-rata</th><th class="num">Lulus</th><th class="bar-cell hide-sm"><span class="sr">Perbandingan</span></th></tr></thead>
         <tbody>${prov.map((p) => `<tr><td>${esc(p.name)}</td><td class="num">${fmt(p.participants)}</td><td class="num">${p.average.toFixed(2)}</td><td class="num">${p.pass_rate}%</td>
-          <td class="bar-cell"><div class="hbar"><i style="width:${(100 * p.participants / pmax).toFixed(1)}%"></i></div></td></tr>`).join("")}</tbody></table></div>
+          <td class="bar-cell hide-sm"><div class="hbar"><i style="width:${(100 * p.participants / pmax).toFixed(1)}%"></i></div></td></tr>`).join("")}</tbody></table></div>
       <div class="panel flush table-wrap"><table><thead><tr><th class="num">#</th><th>Sekolah dengan rata-rata tertinggi</th><th class="num">Peserta</th><th class="num">Rata-rata</th></tr></thead>
         <tbody>${schools.map((s, i) => `<tr><td class="num rank-cell">${i + 1}</td><td>${esc(s.name)}</td><td class="num">${fmt(s.participants)}</td><td class="num">${s.average.toFixed(2)}</td></tr>`).join("")}</tbody></table></div>
     </div>`;
@@ -674,7 +696,7 @@ async function tabLeaderboard(id, rounds) {
     </div>
     <div id="podium"></div>
     <div class="cols-2-1">
-      <div class="panel flush table-wrap"><table><thead><tr><th class="num">Peringkat</th><th>Nama</th><th>Sekolah</th><th class="num">Nilai</th></tr></thead><tbody id="lb"></tbody></table></div>
+      <div class="panel flush table-wrap"><table><thead><tr><th class="num">#</th><th>Nama</th><th class="hide-sm">Sekolah</th><th class="num">Nilai</th></tr></thead><tbody id="lb"></tbody></table></div>
       <div class="panel"><h3>Sebaran nilai</h3><div class="chart" id="ev-hist"></div>
         <p class="muted" style="font-size:.85rem;margin:.6rem 0 0">Nama siswa tanpa izin orang tua ditampilkan sebagai inisial, sesuai UU Pelindungan Data Pribadi.</p></div>
     </div>`;
@@ -693,7 +715,7 @@ async function tabLeaderboard(id, rounds) {
       const delta = p && !first ? p.rank - r.rank : 0;
       const changed = p && !first && (p.score !== r.score || delta);
       return `<tr class="lb-row${changed ? " changed" : ""}" data-pid="${r.person_id}"><td class="num rank-cell">${r.rank}${delta ? `<span class="delta ${delta > 0 ? "up" : "down"}">${delta > 0 ? "▲" : "▼"}${Math.abs(delta)}</span>` : ""}</td>
-        <td>${esc(r.name)}</td><td>${esc(r.school_name)}</td><td class="num"><b>${r.score.toFixed(2)}</b></td></tr>`;
+        <td>${esc(r.name)}<small class="show-sm"><br>${esc(r.school_name)}</small></td><td class="hide-sm">${esc(r.school_name)}</td><td class="num"><b>${r.score.toFixed(2)}</b></td></tr>`;
     }).join("") || `<tr><td colspan="4">${emptyState("trophy", "Belum ada peserta lain di babak ini.")}</td></tr>`;
     if (!REDUCED && before.size) $$("tr", tbody).forEach((tr) => {   // animasi FLIP saat urutan berubah
       const b = before.get(tr.dataset.pid); if (b == null) return;
@@ -708,7 +730,7 @@ async function tabLeaderboard(id, rounds) {
   live.onchange = () => { $("#live-l").classList.toggle("on", live.checked); live.checked ? startLive() : stopLive(); };
   await load(true);
   startLive();
-  api(`/insights?event_id=${id}`).then((ins) => mountHistogram($("#ev-hist"), ins.histogram.buckets, { W: 380, H: 300 })).catch(() => {});
+  api(`/insights?event_id=${id}`).then((ins) => mountHistogram($("#ev-hist"), ins.histogram.buckets)).catch(() => {});
 }
 
 async function tabParticipants(id) {
@@ -812,7 +834,7 @@ async function tabManage(id, rounds) {
 /* ---------------------------------------------------------------- router */
 async function route() {
   stopLive(); hideTip();
-  $("#nav").classList.remove("open"); $("#menu-btn").setAttribute("aria-expanded", "false");
+  $("#nav").classList.remove("open"); $(".topbar").classList.remove("open"); $("#menu-btn").setAttribute("aria-expanded", "false");
   if (location.pathname.startsWith("/verify/") && location.hash) return location.replace("/" + location.hash);
   if (location.pathname.startsWith("/verify/")) return render(() => pages.verify(null, decodeURIComponent(location.pathname.split("/")[2])));
   const [path, qs] = (location.hash.slice(1) || "/").split("?");
@@ -843,6 +865,7 @@ $("#search-form").onsubmit = (e) => {
 };
 $("#menu-btn").onclick = () => {
   const open = $("#nav").classList.toggle("open");
+  $(".topbar").classList.toggle("open", open);
   $("#menu-btn").setAttribute("aria-expanded", String(open));
 };
 const lbox = document.getElementById("lightbox");
