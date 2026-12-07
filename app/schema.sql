@@ -144,6 +144,36 @@ CREATE TABLE IF NOT EXISTS jobs (
 -- Jumlah peserta menurut artikel resmi (kolom ditambahkan belakangan).
 ALTER TABLE events ADD COLUMN IF NOT EXISTS reported_participants INT;
 
+-- Video & story (permintaan CASIO: posting cerita kegiatan beserta video).
+ALTER TABLE media ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'image';
+ALTER TABLE media ADD COLUMN IF NOT EXISTS duration_s REAL;
+ALTER TABLE media ADD COLUMN IF NOT EXISTS video_file TEXT;
+ALTER TABLE media ALTER COLUMN event_id DROP NOT NULL;   -- media boleh milik story tanpa kegiatan
+CREATE INDEX IF NOT EXISTS media_event_idx ON media (event_id, id);
+
+CREATE TABLE IF NOT EXISTS stories (
+    id             BIGSERIAL PRIMARY KEY,
+    event_id       INT REFERENCES events(id) ON DELETE SET NULL,
+    title          TEXT NOT NULL,
+    body           TEXT NOT NULL DEFAULT '',
+    author         TEXT NOT NULL DEFAULT 'Tim CASIO Education Indonesia',
+    status         TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('draft', 'published')),
+    views          BIGINT NOT NULL DEFAULT 0,
+    version        INT NOT NULL DEFAULT 1,      -- optimistic locking saat dua admin mengedit
+    published_at   TIMESTAMPTZ,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS stories_feed_idx ON stories (status, published_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS stories_event_idx ON stories (event_id);
+
+CREATE TABLE IF NOT EXISTS story_media (
+    story_id  BIGINT NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+    media_id  BIGINT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    position  INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (story_id, media_id)
+);
+
 CREATE INDEX IF NOT EXISTS jobs_queue_idx ON jobs(status, priority, id);
 CREATE UNIQUE INDEX IF NOT EXISTS jobs_dedupe_idx ON jobs(dedupe_key) WHERE status = 'queued';
 

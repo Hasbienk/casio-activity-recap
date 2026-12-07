@@ -35,6 +35,10 @@ def main() -> None:
     events = get("/events?limit=200")
     snap = {"stats": get("/stats"), "events": events, "event": {}, "leaderboard": {}, "participants": {},
             "insights": {"default": get("/insights")}, "teachers": get("/teachers/leaderboard?limit=30")}
+    # Story ikut disalin. Foto/video di server tidak ada di GitHub Pages, jadi lampirannya dikosongkan.
+    snap["stories"] = [{**st, "cover_thumb": None, "photos": 0, "videos": 0} for st in get("/stories?limit=100")]
+    snap["story"] = {str(st["id"]): {**get(f"/stories/{st['id']}?track=false"), "media": [], "cover_thumb": None}
+                     for st in snap["stories"]}
     for e in events:
         eid = str(e["id"])
         ev = get(f"/events/{eid}")

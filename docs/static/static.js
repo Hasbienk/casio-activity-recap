@@ -38,6 +38,18 @@ async function staticApi(path, opts = {}) {
     if (!c) throw Object.assign(new Error("Sertifikat tidak ditemukan."), { status: 404 });
     return c;
   }
+  if (p === "/stories") {
+    const ev = q.get("event_id");
+    let list = (S.stories || []).filter((x) => !ev || String(x.event_id) === ev);
+    const bid = q.get("before_id");
+    if (bid) list = list.slice(list.findIndex((x) => String(x.id) === bid) + 1);
+    return list.slice(0, +(q.get("limit") || 12));
+  }
+  if (seg[0] === "stories" && seg[1]) {
+    const st = (S.story || {})[seg[1]];
+    if (!st) throw Object.assign(new Error("Cerita tidak ditemukan."), { status: 404 });
+    return st;
+  }
   if (p === "/teachers/leaderboard") return S.teachers;
   if (p === "/jobs") return [];
   if (p === "/search") {

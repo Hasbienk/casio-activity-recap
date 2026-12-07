@@ -55,7 +55,8 @@ WORKER_KINDS = [k.strip() for k in os.environ.get("WORKER_KINDS", "").split(",")
 DB_POOL_MIN = _int("DB_POOL_MIN", 1)
 DB_POOL_MAX = _int("DB_POOL_MAX", 20)
 
-MAX_UPLOAD_MB = _int("MAX_UPLOAD_MB", 15)
+MAX_UPLOAD_MB = _int("MAX_UPLOAD_MB", 15)      # batas per foto
+MAX_VIDEO_MB = _int("MAX_VIDEO_MB", 300)       # batas per video
 
 for _p in (MEDIA_ROOT, CERT_ROOT):
     _p.mkdir(parents=True, exist_ok=True)

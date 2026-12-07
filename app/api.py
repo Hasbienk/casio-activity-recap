@@ -8,7 +8,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -35,6 +35,16 @@ def require_admin(x_admin_token: str | None = Header(default=None)) -> None:
 def _iso(row: dict) -> dict:
     return {k: (v.isoformat() if hasattr(v, "isoformat") else
                 float(v) if isinstance(v, Decimal) else v) for k, v in row.items()}
+
+
+def _event_or_404(event_id: int) -> None:
+    with db.conn() as c:
+        if not c.execute("SELECT 1 FROM events WHERE id=%s", (event_id,)).fetchone():
+            raise HTTPException(404, "Kegiatan tidak ditemukan.")
+
+
+def is_admin(x_admin_token: str | None = Header(default=None)) -> bool:
+    return x_admin_token == config.ADMIN_TOKEN
 
 
 # ---------------------------------------------------------------- umum
@@ -263,38 +273,212 @@ def participants(event_id: int, limit: int = Query(100, le=1000)):
 
 
 # ---------------------------------------------------------------- media (antrian + worker paralel)
-@router.post("/events/{event_id}/media", dependencies=[Depends(require_admin)], status_code=202)
-async def upload_media(event_id: int, files: list[UploadFile] = File(...)):
-    """Terima file secepatnya, lalu serahkan thumbnail ke worker (satu foto = satu tugas)."""
+ALLOWED_VIDEOS = {"video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm",
+                  "video/x-matroska": "mkv", "video/3gpp": "3gp"}
+
+
+async def _save_uploads(files: list[UploadFile], event_id: int | None) -> dict:
+    """Simpan file ke disk sepotong-sepotong (video bisa ratusan MB, jangan ditampung di RAM),
+    lalu masukkan satu tugas per file ke antrean. Server langsung menjawab 202."""
     original = config.MEDIA_ROOT / "original"
     original.mkdir(parents=True, exist_ok=True)
     accepted, rejected = [], []
     for f in files:
-        ext = ALLOWED_IMAGES.get(f.content_type or "")
-        data = await f.read()
-        if not ext or len(data) > config.MAX_UPLOAD_MB * 1024 * 1024:
-            rejected.append(f.filename)
+        ctype = (f.content_type or "").lower()
+        kind = "image" if ctype in ALLOWED_IMAGES else "video" if ctype in ALLOWED_VIDEOS else None
+        if kind is None:
+            rejected.append({"file": f.filename, "reason": "Format tidak didukung. Pakai JPG, PNG, WebP, MP4, MOV, atau WebM."})
             continue
-        stored = f"{uuid.uuid4().hex}.{ext}"
-        (original / stored).write_bytes(data)
+        limit = (config.MAX_UPLOAD_MB if kind == "image" else config.MAX_VIDEO_MB) * 1024 * 1024
+        stored = f"{uuid.uuid4().hex}.{(ALLOWED_IMAGES | ALLOWED_VIDEOS)[ctype]}"
+        path, size = original / stored, 0
+        with path.open("wb") as out:
+            while chunk := await f.read(1024 * 1024):
+                size += len(chunk)
+                if size > limit:
+                    break
+                out.write(chunk)
+        if size > limit:
+            path.unlink(missing_ok=True)
+            mb = limit // (1024 * 1024)
+            rejected.append({"file": f.filename, "reason": f"Ukuran melebihi {mb} MB."})
+            continue
         with db.conn() as c:
             row = c.execute(
-                "INSERT INTO media (event_id, filename, stored_name, mime, size_bytes) "
-                "VALUES (%s,%s,%s,%s,%s) RETURNING id",
-                (event_id, f.filename, stored, f.content_type, len(data))).fetchone()
-            queue.enqueue("thumbnail", {"media_id": row["id"], "stored_name": stored},
-                          priority=10, conn=c)
-        accepted.append(row["id"])
+                "INSERT INTO media (event_id, filename, stored_name, mime, size_bytes, kind) "
+                "VALUES (%s,%s,%s,%s,%s,%s) RETURNING id",
+                (event_id, f.filename, stored, ctype, size, kind)).fetchone()
+            queue.enqueue("thumbnail" if kind == "image" else "video",
+                          {"media_id": row["id"], "stored_name": stored},
+                          priority=10 if kind == "image" else 20, conn=c)
+        accepted.append({"id": row["id"], "kind": kind, "file": f.filename})
     return {"accepted": accepted, "rejected": rejected,
-            "message": "File diterima. Thumbnail diproses paralel di latar."}
+            "message": "File diterima. Foto dan video diproses paralel di latar."}
+
+
+@router.post("/events/{event_id}/media", dependencies=[Depends(require_admin)], status_code=202)
+async def upload_media(event_id: int, files: list[UploadFile] = File(...)):
+    """Unggah foto/video ke galeri kegiatan."""
+    _event_or_404(event_id)
+    return await _save_uploads(files, event_id)
+
+
+@router.post("/media", dependencies=[Depends(require_admin)], status_code=202)
+async def upload_media_any(files: list[UploadFile] = File(...), event_id: int | None = Form(default=None)):
+    """Unggah foto/video untuk story (boleh tanpa kegiatan)."""
+    if event_id is not None:
+        _event_or_404(event_id)
+    return await _save_uploads(files, event_id)
+
+
+MEDIA_COLS = ("id, kind, filename, status, width, height, thumb_sm, thumb_md, video_file, "
+              "duration_s, created_at")
+
+
+@router.get("/media/{media_id}")
+def get_media(media_id: int):
+    with db.conn() as c:
+        row = c.execute(f"SELECT {MEDIA_COLS} FROM media WHERE id=%s", (media_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Media tidak ditemukan.")
+    return _iso(row)
+
+
+# ---------------------------------------------------------------- story kegiatan
+class StoryIn(BaseModel):
+    title: str = Field(min_length=3, max_length=200)
+    body: str = Field(default="", max_length=20000)
+    event_id: int | None = None
+    author: str | None = Field(default=None, max_length=120)
+    status: str = Field(default="published", pattern="^(draft|published)$")
+    media_ids: list[int] = Field(default_factory=list, max_length=60)
+
+
+class StoryPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=3, max_length=200)
+    body: str | None = Field(default=None, max_length=20000)
+    event_id: int | None = None
+    status: str | None = Field(default=None, pattern="^(draft|published)$")
+    media_ids: list[int] | None = Field(default=None, max_length=60)
+    expected_version: int = Field(ge=1)
+
+
+STORY_LIST_SQL = r"""
+    SELECT s.id, s.title, s.author, s.status, s.views, s.version, s.event_id, s.published_at, s.created_at,
+           left(regexp_replace(s.body, '\s+', ' ', 'g'), 220) AS excerpt,
+           e.title AS event_title, e.kind AS event_kind,
+           cover.thumb_md AS cover_thumb, cover.kind AS cover_kind,
+           (SELECT COUNT(*) FROM story_media sm JOIN media m ON m.id=sm.media_id
+             WHERE sm.story_id=s.id AND m.kind='image') AS photos,
+           (SELECT COUNT(*) FROM story_media sm JOIN media m ON m.id=sm.media_id
+             WHERE sm.story_id=s.id AND m.kind='video') AS videos
+    FROM stories s
+    LEFT JOIN events e ON e.id = s.event_id
+    LEFT JOIN LATERAL (
+        SELECT m.thumb_md, m.kind FROM story_media sm JOIN media m ON m.id=sm.media_id
+        WHERE sm.story_id=s.id AND m.status='ready' ORDER BY sm.position LIMIT 1) cover ON true
+"""
+
+
+def _attach_media(c, story_id: int, media_ids: list[int]) -> None:
+    c.execute("DELETE FROM story_media WHERE story_id=%s", (story_id,))
+    if media_ids:
+        found = {r["id"] for r in c.execute("SELECT id FROM media WHERE id = ANY(%s)", (media_ids,)).fetchall()}
+        missing = [m for m in media_ids if m not in found]
+        if missing:
+            raise HTTPException(422, f"Media tidak ditemukan: {missing}")
+        with c.cursor() as cur:
+            cur.executemany("INSERT INTO story_media (story_id, media_id, position) VALUES (%s,%s,%s)",
+                            [(story_id, m, i) for i, m in enumerate(dict.fromkeys(media_ids))])
+
+
+@router.get("/stories")
+def list_stories(event_id: int | None = None, limit: int = Query(12, ge=1, le=100),
+                 before: str | None = None, before_id: int | None = None,
+                 drafts: bool = False, admin: bool = Depends(is_admin)):
+    """Feed story terbaru. Halaman berikutnya memakai kursor (before, before_id) = waktu terbit dan id
+    story terakhir yang sudah tampil (keyset pagination), bukan OFFSET, supaya tetap cepat walau ribuan story."""
+    where, args = ["(s.status='published'" + (" OR true)" if drafts and admin else ")")], []
+    if event_id is not None:
+        where.append("s.event_id=%s"); args.append(event_id)
+    if before is not None and before_id is not None:
+        where.append("(COALESCE(s.published_at, s.created_at), s.id) < (%s::timestamptz, %s)")
+        args += [before, before_id]
+    with db.conn() as c:
+        rows = c.execute(f"{STORY_LIST_SQL} WHERE {' AND '.join(where)} "
+                         "ORDER BY COALESCE(s.published_at, s.created_at) DESC, s.id DESC LIMIT %s",
+                         (*args, limit)).fetchall()
+    return [_iso(r) for r in rows]
+
+
+@router.get("/stories/{story_id}")
+def get_story(story_id: int, track: bool = True, admin: bool = Depends(is_admin)):
+    """track=false dipakai saat halaman hanya mengecek status video, supaya hitungan baca tidak naik."""
+    with db.conn() as c:
+        row = c.execute("UPDATE stories SET views = views + %s WHERE id=%s AND (status='published' OR %s) "
+                        "RETURNING id", (1 if track else 0, story_id, admin)).fetchone()
+        if not row:
+            raise HTTPException(404, "Cerita tidak ditemukan.")
+        story = c.execute(f"{STORY_LIST_SQL} WHERE s.id=%s", (story_id,)).fetchone()
+        body = c.execute("SELECT body FROM stories WHERE id=%s", (story_id,)).fetchone()["body"]
+        media = c.execute(
+            f"SELECT {', '.join('m.' + col.strip() for col in MEDIA_COLS.split(','))} "
+            "FROM story_media sm JOIN media m ON m.id=sm.media_id WHERE sm.story_id=%s ORDER BY sm.position",
+            (story_id,)).fetchall()
+    return {**_iso(story), "body": body, "media": [_iso(m) for m in media]}
+
+
+@router.post("/stories", dependencies=[Depends(require_admin)], status_code=201)
+def create_story(s: StoryIn):
+    if s.event_id is not None:
+        _event_or_404(s.event_id)
+    with db.conn() as c:
+        row = c.execute(
+            "INSERT INTO stories (event_id, title, body, author, status, published_at) "
+            "VALUES (%s,%s,%s,COALESCE(%s,'Tim CASIO Education Indonesia'),%s, "
+            "CASE WHEN %s='published' THEN now() END) RETURNING id, version",
+            (s.event_id, s.title.strip(), s.body.strip(), s.author, s.status, s.status)).fetchone()
+        _attach_media(c, row["id"], s.media_ids)
+    return {"id": row["id"], "version": row["version"], "status": s.status}
+
+
+@router.patch("/stories/{story_id}", dependencies=[Depends(require_admin)])
+def update_story(story_id: int, p: StoryPatch):
+    """Edit dengan optimistic locking: kalau admin lain sudah menyimpan duluan, tolak (409)."""
+    fields = p.model_dump(exclude_unset=True, exclude={"expected_version", "media_ids"})
+    sets, args = [], []
+    for k, v in fields.items():
+        sets.append(f"{k}=%s"); args.append(v)
+    if p.status == "published":
+        sets.append("published_at = COALESCE(published_at, now())")
+    sets += ["version = version + 1", "updated_at = now()"]
+    with db.conn() as c:
+        row = c.execute(f"UPDATE stories SET {', '.join(sets)} WHERE id=%s AND version=%s RETURNING id, version",
+                        (*args, story_id, p.expected_version)).fetchone()
+        if not row:
+            cur = c.execute("SELECT version, updated_at FROM stories WHERE id=%s", (story_id,)).fetchone()
+            if not cur:
+                raise HTTPException(404, "Cerita tidak ditemukan.")
+            raise HTTPException(409, {"message": "Cerita sudah diubah admin lain. Muat ulang lalu coba lagi.",
+                                      "current": _iso(cur)})
+        if p.media_ids is not None:
+            _attach_media(c, story_id, p.media_ids)
+    return {"id": story_id, "version": row["version"]}
+
+
+@router.delete("/stories/{story_id}", dependencies=[Depends(require_admin)], status_code=204)
+def delete_story(story_id: int):
+    with db.conn() as c:
+        if not c.execute("DELETE FROM stories WHERE id=%s RETURNING id", (story_id,)).fetchone():
+            raise HTTPException(404, "Cerita tidak ditemukan.")
 
 
 @router.get("/events/{event_id}/media")
 def list_media(event_id: int):
     with db.conn() as c:
         rows = c.execute(
-            "SELECT id, filename, status, width, height, thumb_sm, thumb_md, created_at "
-            "FROM media WHERE event_id=%s AND public ORDER BY id", (event_id,)).fetchall()
+            f"SELECT {MEDIA_COLS} FROM media WHERE event_id=%s AND public ORDER BY id",
+            (event_id,)).fetchall()
     return [_iso(r) for r in rows]
 
 

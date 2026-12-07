@@ -37,8 +37,10 @@ app = FastAPI(
 )
 app.include_router(router)
 
-(config.MEDIA_ROOT / "thumbs").mkdir(parents=True, exist_ok=True)
+for _d in ("thumbs", "videos"):
+    (config.MEDIA_ROOT / _d).mkdir(parents=True, exist_ok=True)
 app.mount("/files/thumbs", StaticFiles(directory=config.MEDIA_ROOT / "thumbs"), name="thumbs")
+app.mount("/files/videos", StaticFiles(directory=config.MEDIA_ROOT / "videos"), name="videos")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 

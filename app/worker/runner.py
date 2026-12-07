@@ -21,13 +21,14 @@ from .. import config, db, services
 from ..parallel import certificates as certs
 from ..parallel import recap as recap_mod
 from ..parallel.thumbnails import make_thumbnails
+from ..parallel.video import process_video
 from . import queue
 
 log = logging.getLogger("worker")
 # spawn: aman dipakai dari proses yang punya banyak thread, dan sama dengan perilaku Windows.
 SPAWN = mp.get_context("spawn")
 
-_ALL_POOL = ["thumbnail"]
+_ALL_POOL = ["thumbnail", "video"]
 _ALL_INLINE = ["leaderboard", "teacher_points", "recap", "certificates"]
 POOL_KINDS = [k for k in _ALL_POOL if not config.WORKER_KINDS or k in config.WORKER_KINDS]
 INLINE_KINDS = [k for k in _ALL_INLINE if not config.WORKER_KINDS or k in config.WORKER_KINDS]
@@ -55,8 +56,12 @@ class Worker:
         for job in jobs:
             p = job["payload"]
             src = str(config.MEDIA_ROOT / "original" / p["stored_name"])
-            fut = self.pool.submit(make_thumbnails, src, str(config.MEDIA_ROOT / "thumbs"),
-                                   p["stored_name"].rsplit(".", 1)[0])
+            stem = p["stored_name"].rsplit(".", 1)[0]
+            thumbs = str(config.MEDIA_ROOT / "thumbs")
+            if job["kind"] == "video":   # satu video = satu proses (ffmpeg 1 thread)
+                fut = self.pool.submit(process_video, src, str(config.MEDIA_ROOT / "videos"), thumbs, stem)
+            else:
+                fut = self.pool.submit(make_thumbnails, src, thumbs, stem)
             self.inflight[fut] = job
         return len(jobs)
 
@@ -69,9 +74,12 @@ class Worker:
                 with db.conn() as c:
                     c.execute(
                         "UPDATE media SET status='ready', width=%s, height=%s, thumb_sm=%s, "
-                        "thumb_md=%s WHERE id=%s",
-                        (res["width"], res["height"], res["sm"], res["md"], media_id),
+                        "thumb_md=%s, video_file=%s, duration_s=%s WHERE id=%s",
+                        (res["width"], res["height"], res["sm"], res["md"], res.get("video"),
+                         res.get("duration"), media_id),
                     )
+                if job["kind"] == "video":   # file asli (bisa ratusan MB) tidak diperlukan lagi
+                    (config.MEDIA_ROOT / "original" / job["payload"]["stored_name"]).unlink(missing_ok=True)
                 queue.finish(job["id"], res)
             except Exception as exc:  # noqa: BLE001
                 with db.conn() as c:

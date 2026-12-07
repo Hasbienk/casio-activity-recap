@@ -19,6 +19,7 @@ Back end dan web app portofolio kegiatan CASIO Education Indonesia (pelatihan gu
 | Poin guru | Materialized view, `REFRESH ... CONCURRENTLY` | `app/schema.sql` | S6 |
 | Sertifikat PDF massal + verifikasi kode | Satu sertifikat = satu tugas paralel | `app/parallel/certificates.py` | S1, S4 |
 | Privasi data anak (UU PDP Pasal 25) | Nama siswa tanpa izin orang tua ditampilkan sebagai inisial | `app/api.py` | - |
+| Story kegiatan + video | Admin menulis cerita dengan foto dan video. Video diubah ke MP4 720p dan dibuatkan poster oleh worker paralel, satu video satu proses. Edit story memakai optimistic locking, feed memakai keyset pagination | `app/parallel/video.py`, `app/api.py` (`/api/stories`, `/api/media`) | S1, S4, S6 |
 | Lab PDC | Demo race condition kuota: versi salah vs versi benar | `app/api.py` (`/api/lab/race`) | S6 |
 
 ## Demo online

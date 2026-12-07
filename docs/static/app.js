@@ -310,10 +310,85 @@ function runCalculator(root, keys) {
   if (!REDUCED) auto = setInterval(() => { if (!document.body.contains(root)) return stopAuto(); show((cur + 1) % keys.length); }, 3400);
 }
 
+/* ---------------------------------------------------------------- media & story */
+const thumbUrl = (f) => `/files/thumbs/${encodeURIComponent(f)}`;
+const videoUrl = (f) => `/files/videos/${encodeURIComponent(f)}`;
+const fmtDur = (s) => { s = Math.round(s || 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+function mediaTile(m) {
+  if (m.status !== "ready") {
+    const failed = m.status === "failed";
+    return `<figure><div class="pending">${icon(failed ? "circle-alert" : m.kind === "video" ? "film" : "clock")}<br>${
+      failed ? (m.kind === "video" ? "Video gagal diproses" : "Foto gagal diproses") : m.kind === "video" ? "Video sedang diproses" : "Thumbnail sedang dibuat"}</div></figure>`;
+  }
+  if (m.kind === "video") {
+    return `<figure><button class="vid" data-video="${videoUrl(m.video_file)}" data-poster="${thumbUrl(m.thumb_md)}" aria-label="Putar video ${esc(m.filename)}">
+      <img loading="lazy" src="${thumbUrl(m.thumb_sm)}" alt=""><span class="play">${icon("play")}</span><span class="dur">${fmtDur(m.duration_s)}</span></button></figure>`;
+  }
+  return `<figure><button data-full="${thumbUrl(m.thumb_md)}" aria-label="Perbesar ${esc(m.filename)}"><img loading="lazy" src="${thumbUrl(m.thumb_sm)}" alt="${esc(m.filename)}"></button></figure>`;
+}
+function bindLightbox(root) {
+  const lb = document.getElementById("lightbox"), img = $("img", lb), vid = $("video", lb);
+  $$(".gallery button", root).forEach((b) => (b.onclick = () => {
+    if (b.dataset.video) { img.hidden = true; vid.hidden = false; vid.poster = b.dataset.poster; vid.src = b.dataset.video; lb.showModal(); vid.play().catch(() => {}); }
+    else { vid.hidden = true; vid.removeAttribute("src"); img.hidden = false; img.src = b.dataset.full; img.alt = $("img", b).alt; lb.showModal(); }
+  }));
+}
+/* Selama ada foto/video yang masih diproses worker, cek ulang setiap 4 detik. */
+function pollPending(el, items, redraw) {
+  if (!items.some((m) => m.status === "queued")) return;
+  setTimeout(() => { if (document.body.contains(el)) redraw(); }, 4000);
+}
+
+function storyCard(s) {
+  const cov = s.cover_thumb
+    ? `<img src="${thumbUrl(s.cover_thumb)}" alt="" loading="lazy">${s.cover_kind === "video" ? `<span class="play">${icon("play")}</span>` : ""}`
+    : cover({ id: s.event_id || s.id, kind: s.event_kind || "program", title: s.title });
+  return `<a class="ev story" href="#/cerita/${s.id}">
+    <span class="cover">${cov}</span>
+    <div class="ev-body">
+      ${s.status === "draft" ? `<span class="badge">Draf</span>` : s.event_kind ? kindTag(s.event_kind) : ""}
+      <h3>${esc(s.title)}</h3>
+      <p class="excerpt">${esc(s.excerpt || "")}${(s.excerpt || "").length >= 220 ? "…" : ""}</p>
+      <div class="ev-foot">
+        <span>${icon("calendar")}${fmtDate((s.published_at || s.created_at).slice(0, 10), { day: "numeric", month: "short", year: "numeric" })}</span>
+        ${+s.photos ? `<span>${icon("image")}${s.photos}</span>` : ""}${+s.videos ? `<span>${icon("video")}${s.videos}</span>` : ""}
+      </div>
+    </div>
+  </a>`;
+}
+
+function storyBody(text) {
+  return text.split(/\n{2,}/).map((para) => {
+    const t = esc(para).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g, "<br>");
+    return `<p>${t}</p>`;
+  }).join("");
+}
+
+/* Unggah banyak file dalam satu permintaan, dengan progres (video bisa besar). */
+function uploadFiles(files, eventId, onProgress) {
+  return new Promise((resolve, reject) => {
+    const fd = new FormData();
+    for (const f of files) fd.append("files", f);
+    if (eventId) fd.append("event_id", eventId);
+    const x = new XMLHttpRequest();
+    x.open("POST", "/api/media");
+    x.setRequestHeader("X-Admin-Token", token());
+    x.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    x.onload = () => {
+      let d = {}; try { d = JSON.parse(x.responseText); } catch { /* bukan JSON */ }
+      if (x.status < 300) return resolve(d);
+      reject(new Error(x.status === 401 ? "Token admin salah atau belum diisi. Simpan token di halaman Admin." : (d.detail || `Unggah gagal (kode ${x.status}).`)));
+    };
+    x.onerror = () => reject(new Error("Koneksi terputus saat mengunggah. Coba lagi."));
+    x.send(fd);
+  });
+}
+
 /* ---------------------------------------------------------------- halaman */
 const pages = {
   async home() {
-    const [s, ins, events] = await Promise.all([api("/stats"), api("/insights"), api("/events?limit=7")]);
+    const [s, ins, events, stories] = await Promise.all([api("/stats"), api("/insights"), api("/events?limit=7"), api("/stories?limit=3").catch(() => [])]);
     const t = ins.totals;
     const keys = [
       { key: "GURU", fn: "Σ", lcd: "GURU DILATIH", value: t.teachers_trained },
@@ -377,6 +452,11 @@ const pages = {
         </div>
       </section>
 
+      ${stories.length ? `<section class="section">
+        <div class="section-head"><div><h2>Cerita terbaru</h2><p>Cerita, foto, dan video langsung dari lapangan.</p></div><a class="btn ghost" href="#/cerita">Semua cerita</a></div>
+        <div class="events">${stories.map(storyCard).join("")}</div>
+      </section>` : ""}
+
       <section class="section">
         <div class="section-head"><div><h2>Kegiatan terbaru</h2></div><a class="btn ghost" href="#/kegiatan">Lihat semua kegiatan</a></div>
         <div class="events">${events.filter((e) => e.slug !== "simulasi-nasional").slice(0, 6).map(eventCard).join("")}</div>
@@ -422,7 +502,7 @@ const pages = {
     const e = await api(`/events/${id}`);
     const rounds = (e.rounds || []).filter(Boolean);
     const quota = e.quota == null ? null : e.quota;
-    const tabs = [["galeri", "Galeri", "image"], ...(rounds.length ? [["leaderboard", "Leaderboard", "trophy"]] : []),
+    const tabs = [["galeri", "Galeri", "image"], ["cerita", "Cerita", "book-open"], ...(rounds.length ? [["leaderboard", "Leaderboard", "trophy"]] : []),
       ["peserta", "Peserta", "users"], ["sertifikat", "Sertifikat", "award"], ...(quota != null ? [["daftar", "Daftar", "plus"]] : []), ["kelola", "Kelola", "key-round"]];
     $view.innerHTML = `<div class="page">
       <a class="back" href="#/kegiatan">${icon("arrow-left")}Semua kegiatan</a>
@@ -450,17 +530,162 @@ const pages = {
       <div id="tab" role="tabpanel"></div>
     </div>`;
     const handlers = {
-      galeri: () => tabGallery(id), leaderboard: () => tabLeaderboard(id, rounds), peserta: () => tabParticipants(id),
+      galeri: () => tabGallery(id), cerita: () => tabStories(id), leaderboard: () => tabLeaderboard(id, rounds), peserta: () => tabParticipants(id),
       sertifikat: () => tabCertificates(id), daftar: () => tabRegister(id, e), kelola: () => tabManage(id, rounds),
     };
     $$(".tabs button", $view).forEach((b) => (b.onclick = () => {
       stopLive();
       $$(".tabs button", $view).forEach((x) => x.setAttribute("aria-selected", String(x === b)));
-      const t = $("#tab"); t.style.animation = "none"; void t.offsetWidth; t.style.animation = "";
+      const t = $("#tab"); t.dataset.tab = b.dataset.tab; t.style.animation = "none"; void t.offsetWidth; t.style.animation = "";
       handlers[b.dataset.tab]().catch((err) => toast(err.message, true));
     }));
     if (rounds.length && location.hash.includes("tab=leaderboard")) $$(".tabs button")[1].click();
-    else await tabGallery(id);
+    else if (location.hash.includes("tab=cerita")) $$(".tabs button")[1].click();
+    else { $("#tab").dataset.tab = "galeri"; await tabGallery(id); }
+  },
+
+  async stories() {
+    const first = await api(`/stories?limit=12${token() ? "&drafts=1" : ""}`);
+    $view.innerHTML = `<div class="page">
+      <div class="filterbar" style="align-items:end">
+        <div class="page-intro" style="margin:0"><h1>Cerita kegiatan</h1><p>Catatan, foto, dan video dari pelatihan guru dan kompetisi siswa CASIO Education Indonesia.</p></div>
+        ${STATIC ? "" : `<a class="btn" href="#/cerita/baru">${icon("square-pen")}Tulis cerita</a>`}
+      </div>
+      <div class="events" id="feed" style="margin-top:1.5rem"></div>
+      <div style="text-align:center;margin-top:1.5rem"><button class="ghost" id="more" hidden>Muat cerita sebelumnya</button></div>
+    </div>`;
+    const feed = $("#feed"), more = $("#more");
+    const add = (list) => {
+      feed.insertAdjacentHTML("beforeend", list.map(storyCard).join(""));
+      more.hidden = list.length < 12;
+      const last = list[list.length - 1];
+      if (last) { more.dataset.before = last.published_at || last.created_at; more.dataset.beforeId = last.id; }
+    };
+    if (!first.length) feed.outerHTML = emptyState("book-open", "Belum ada cerita.", STATIC ? "" : `<a class="btn" href="#/cerita/baru">Tulis cerita pertama</a>`);
+    else add(first);
+    more.onclick = async () => {
+      more.disabled = true;
+      try { add(await api(`/stories?limit=12&before=${encodeURIComponent(more.dataset.before)}&before_id=${more.dataset.beforeId}${token() ? "&drafts=1" : ""}`)); }
+      catch (e) { toast(e.message, true); }
+      more.disabled = false;
+    };
+  },
+
+  async story(_, id, refresh = false) {
+    const st = await api(`/stories/${id}${refresh ? "?track=false" : ""}`);
+    const media = st.media || [];
+    const lead = media.find((m) => m.kind === "video" && m.status === "ready");
+    const rest = media.filter((m) => m !== lead);
+    $view.innerHTML = `<div class="page">
+      <a class="back" href="#/cerita">${icon("arrow-left")}Semua cerita</a>
+      <article class="story-page">
+        <header>
+          ${st.status === "draft" ? `<span class="badge">Draf, belum terbit</span>` : st.event_kind ? kindTag(st.event_kind) : ""}
+          <h1>${esc(st.title)}</h1>
+          <div class="meta">
+            <span>${icon("user-round")}${esc(st.author)}</span>
+            <span>${icon("calendar")}${fmtDate((st.published_at || st.created_at).slice(0, 10))}</span>
+            <span>${icon("eye")}Dibaca ${fmt(st.views)} kali</span>
+          </div>
+          ${st.event_id ? `<a class="source" href="#/kegiatan/${st.event_id}">${icon("calendar")}${esc(st.event_title)}</a>` : ""}
+        </header>
+        ${lead ? `<video class="lead-video" controls playsinline preload="metadata" poster="${thumbUrl(lead.thumb_md)}" src="${videoUrl(lead.video_file)}"></video>` : ""}
+        <div class="story-text">${storyBody(st.body || "")}</div>
+        <div id="story-media">${rest.length ? `<div class="gallery">${rest.map(mediaTile).join("")}</div>` : ""}</div>
+        ${!STATIC && token() ? `<div class="row" style="margin-top:2rem">
+          <a class="btn ghost" href="#/cerita/${st.id}/ubah">${icon("square-pen")}Ubah cerita</a>
+          <button class="ghost" id="del">${icon("trash-2")}Hapus cerita</button></div>` : ""}
+      </article>
+    </div>`;
+    bindLightbox($view);
+    pollPending($view, media, async () => {   // perbarui hanya bagian media, tanpa menambah hitungan baca
+      try { await pages.story(_, id, true); } catch { /* abaikan */ }
+    });
+    const del = $("#del");
+    if (del) del.onclick = async () => {
+      if (del.dataset.armed !== "1") { del.dataset.armed = "1"; del.innerHTML = `${icon("trash-2")}Klik sekali lagi untuk menghapus`; return; }
+      try { await api(`/stories/${id}`, { method: "DELETE" }); toast("Cerita dihapus."); location.hash = "#/cerita"; }
+      catch (e) { toast(e.message, true); }
+    };
+  },
+
+  async compose(params, id) {
+    if (STATIC) {
+      $view.innerHTML = `<div class="page">${emptyState("lock", "Menulis cerita butuh server. Di versi demo ini data hanya bisa dibaca.")}</div>`;
+      return;
+    }
+    const [events, existing] = await Promise.all([api("/events?limit=200"), id ? api(`/stories/${id}`) : null]);
+    const evId = existing?.event_id ?? (params.get("event") ? +params.get("event") : null);
+    let keep = (existing?.media || []).map((m) => m);
+    $view.innerHTML = `<div class="page">
+      <a class="back" href="${id ? `#/cerita/${id}` : "#/cerita"}">${icon("arrow-left")}${id ? "Kembali ke cerita" : "Semua cerita"}</a>
+      <div class="page-intro"><h1>${id ? "Ubah cerita" : "Tulis cerita"}</h1><p>Ceritakan apa yang terjadi di kegiatan, lalu lampirkan foto dan video. Video otomatis diubah ke format yang ringan untuk HP.</p></div>
+      ${token() ? "" : `<div class="panel" style="margin-bottom:1rem;border-left:4px solid var(--key-yellow)">${icon("lock")} Menerbitkan cerita butuh token admin. <a href="#/admin">Simpan token di halaman Admin</a>.</div>`}
+      <form class="panel form composer" id="compose">
+        <label>Judul <input name="title" required minlength="3" maxlength="200" value="${esc(existing?.title || "")}" placeholder="Contoh: 120 guru Bandung mencoba ClassWiz untuk pertama kali"></label>
+        <label>Kegiatan <select name="event_id"><option value="">Tidak terkait kegiatan tertentu</option>
+          ${events.map((e) => `<option value="${e.id}" ${e.id === evId ? "selected" : ""}>${esc(e.title)} (${e.start_date.slice(0, 4)})</option>`).join("")}</select></label>
+        <label>Isi cerita <textarea name="body" rows="9" maxlength="20000" placeholder="Siapa yang datang, apa yang dipelajari, momen yang paling berkesan. Pisahkan paragraf dengan baris kosong.">${esc(existing?.body || "")}</textarea></label>
+        <div>
+          <span class="field-label">Foto dan video</span>
+          <label class="drop" id="drop">${icon("image-plus")}<span><b>Pilih file</b> atau tarik ke sini</span><small>JPG, PNG, WebP sampai 15 MB. MP4, MOV, WebM sampai 300 MB.</small>
+            <input type="file" id="files" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" hidden></label>
+          <ul class="att" id="att"></ul>
+        </div>
+        <div class="upload-bar" id="bar" hidden><i></i><span></span></div>
+        <div class="row">
+          <button type="submit" name="act" value="published">${icon("check")}${existing?.status === "published" ? "Simpan perubahan" : "Terbitkan cerita"}</button>
+          ${existing?.status === "published" ? "" : `<button type="submit" name="act" value="draft" class="ghost">Simpan draf</button>`}
+        </div>
+      </form>
+    </div>`;
+    const form = $("#compose"), input = $("#files"), att = $("#att"), drop = $("#drop");
+    let fresh = [];
+    const draw = () => {
+      att.innerHTML = [
+        ...keep.map((m, i) => `<li>${m.thumb_sm ? `<img src="${thumbUrl(m.thumb_sm)}" alt="">` : icon(m.kind === "video" ? "film" : "image")}
+          <span>${esc(m.filename)}<small>${m.kind === "video" ? "Video" : "Foto"}, sudah terunggah</small></span>
+          <button type="button" class="ghost icon-only" data-k="${i}" aria-label="Lepas ${esc(m.filename)}">${icon("x")}</button></li>`),
+        ...fresh.map((f, i) => `<li>${f.type.startsWith("video") ? icon("film") : `<img src="${URL.createObjectURL(f)}" alt="">`}
+          <span>${esc(f.name)}<small>${f.type.startsWith("video") ? "Video" : "Foto"}, ${(f.size / 1048576).toFixed(1)} MB</small></span>
+          <button type="button" class="ghost icon-only" data-f="${i}" aria-label="Batalkan ${esc(f.name)}">${icon("x")}</button></li>`),
+      ].join("");
+      $$("button[data-k]", att).forEach((b) => (b.onclick = () => { keep.splice(+b.dataset.k, 1); draw(); }));
+      $$("button[data-f]", att).forEach((b) => (b.onclick = () => { fresh.splice(+b.dataset.f, 1); draw(); }));
+    };
+    const addFiles = (list) => { fresh = fresh.concat([...list]); draw(); };
+    input.onchange = () => { addFiles(input.files); input.value = ""; };
+    ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+    ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+    drop.addEventListener("drop", (e) => addFiles(e.dataTransfer.files));
+    draw();
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const status = e.submitter?.value || "published";
+      const f = new FormData(form);
+      const eventId = f.get("event_id") ? +f.get("event_id") : null;
+      const buttons = $$("button", form); buttons.forEach((b) => (b.disabled = true));
+      const bar = $("#bar");
+      try {
+        let ids = keep.map((m) => m.id);
+        if (fresh.length) {
+          bar.hidden = false;
+          const r = await uploadFiles(fresh, eventId, (p) => { $("i", bar).style.width = (p * 100).toFixed(0) + "%"; $("span", bar).textContent = `Mengunggah ${(p * 100).toFixed(0)}%`; });
+          if (r.rejected?.length) toast(`${r.rejected.length} file ditolak: ${r.rejected.map((x) => `${x.file} (${x.reason})`).join(", ")}`, true);
+          ids = ids.concat(r.accepted.map((a) => a.id));
+          $("span", bar).textContent = "Terunggah. Foto dan video diproses di latar.";
+        }
+        const payload = { title: f.get("title"), body: f.get("body"), event_id: eventId, status, media_ids: ids };
+        const res = id
+          ? await api(`/stories/${id}`, { method: "PATCH", json: { ...payload, expected_version: existing.version } })
+          : await api("/stories", { method: "POST", json: payload });
+        toast(status === "draft" ? "Draf disimpan." : id ? "Perubahan disimpan." : "Cerita diterbitkan.");
+        location.hash = `#/cerita/${res.id}`;
+      } catch (err) {
+        toast(err.status === 409 ? "Cerita ini sudah diubah admin lain. Buka ulang halaman lalu ulangi perubahanmu." : err.message, true);
+        buttons.forEach((b) => (b.disabled = false));
+      }
+    };
   },
 
   async teachers() {
@@ -676,13 +901,19 @@ function showRecap(r) {
 async function tabGallery(id) {
   const media = await api(`/events/${id}/media`);
   const el = $("#tab");
+  if (!el || el.dataset.tab !== "galeri") return;
   el.innerHTML = media.length
-    ? `<div class="gallery">${media.map((m) => `<figure>${m.status === "ready"
-        ? `<button data-full="/files/thumbs/${esc(m.thumb_md)}" aria-label="Perbesar ${esc(m.filename)}"><img loading="lazy" src="/files/thumbs/${esc(m.thumb_sm)}" alt="${esc(m.filename)}"></button>`
-        : `<div class="pending">${icon(m.status === "failed" ? "circle-alert" : "clock")}<br>${m.status === "failed" ? "Foto gagal diproses" : "Thumbnail sedang dibuat"}</div>`}</figure>`).join("")}</div>`
-    : emptyState("image", "Belum ada foto untuk kegiatan ini.", `<small>Admin bisa mengunggah foto di tab Kelola.</small>`);
-  const lb = document.getElementById("lightbox");
-  $$(".gallery button", el).forEach((b) => (b.onclick = () => { $("img", lb).src = b.dataset.full; $("img", lb).alt = $("img", b).alt; lb.showModal(); }));
+    ? `<div class="gallery">${media.map(mediaTile).join("")}</div>`
+    : emptyState("image", "Belum ada foto atau video untuk kegiatan ini.", `<small>Admin bisa mengunggah di tab Kelola, atau lewat Tulis cerita.</small>`);
+  bindLightbox(el);
+  pollPending(el, media, () => tabGallery(id));
+}
+
+async function tabStories(id) {
+  const list = await api(`/stories?event_id=${id}&limit=50${token() ? "&drafts=1" : ""}`);
+  $("#tab").innerHTML = `<div class="lb-tools"><p class="muted" style="margin:0">Cerita, foto, dan video dari kegiatan ini.</p>
+      ${STATIC ? "" : `<a class="btn" href="#/cerita/baru?event=${id}">${icon("square-pen")}Tulis cerita</a>`}</div>
+    ${list.length ? `<div class="events">${list.map(storyCard).join("")}</div>` : emptyState("book-open", "Belum ada cerita untuk kegiatan ini.")}`;
 }
 
 let liveTimer = null;
@@ -775,8 +1006,8 @@ async function tabManage(id, rounds) {
   const el = $("#tab");
   el.innerHTML = `${STATIC ? `<div class="panel" style="margin-bottom:1rem;border-left:4px solid var(--key-yellow)">${icon("lock")} Versi demo ini hanya bisa membaca data. Unggah foto, input nilai, dan sertifikat berjalan di versi server.</div>` : token() ? "" : `<div class="panel" style="margin-bottom:1rem;border-left:4px solid var(--key-yellow)">${icon("lock")} Fitur di bawah butuh token admin. <a href="#/admin">Simpan token di halaman Admin</a>.</div>`}
   <div class="cols">
-    <form class="panel form" id="up"><h3>${icon("upload")}Unggah foto</h3><p class="note">Server langsung menjawab. Thumbnail dibuat worker paralel, satu foto satu tugas.</p>
-      <input name="files" type="file" accept="image/jpeg,image/png,image/webp" multiple required aria-label="Pilih foto"><button>Unggah foto</button><div id="up-status" class="status-line"></div></form>
+    <form class="panel form" id="up"><h3>${icon("upload")}Unggah foto dan video</h3><p class="note">Server langsung menjawab. Thumbnail dan konversi video dikerjakan worker paralel, satu file satu tugas.</p>
+      <input name="files" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" multiple required aria-label="Pilih foto atau video"><button>Unggah</button><div id="up-status" class="status-line"></div></form>
     <form class="panel form" id="sc"><h3>${icon("list-ordered")}Input nilai juri</h3><p class="note">Kalau juri lain sudah mengubah nilai yang sama, simpananmu ditolak supaya tidak ada nilai yang tertimpa diam-diam.</p>
       <div class="row"><label style="flex:1">ID peserta <input name="pid" type="number" min="1" required></label><label style="flex:1">Babak <input name="round" value="${esc(rounds[0] || "final")}" required></label></div>
       <div class="row"><label style="flex:1">Nilai <input name="score" type="number" min="0" max="100" step="0.01" required></label><label style="flex:1">Juri <input name="judge" value="Juri 1" required></label></div>
@@ -813,7 +1044,7 @@ async function tabManage(id, rounds) {
     try {
       const t0 = performance.now();
       const r = await api(`/events/${id}/media`, { method: "POST", body: fd });
-      st.textContent = `${r.accepted.length} foto diterima dalam ${Math.round(performance.now() - t0)} ms${r.rejected.length ? `, ${r.rejected.length} ditolak` : ""}. Thumbnail sedang dibuat.`;
+      st.textContent = `${r.accepted.length} file diterima dalam ${Math.round(performance.now() - t0)} ms${r.rejected.length ? `, ${r.rejected.length} ditolak (${r.rejected.map((x) => x.reason).join(" ")})` : ""}. Sedang diproses di latar.`;
       setTimeout(() => { const g = $$(".tabs button")[0]; if (g && g.getAttribute("aria-selected") !== "true") toast("Foto siap. Buka tab Galeri untuk melihatnya."); }, 4000);
     } catch (err) { st.textContent = ""; toast(err.message, true); }
   };
@@ -843,8 +1074,11 @@ async function route() {
   $$(".nav a").forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#/" + (parts[0] || "")));
   if (!parts.length) return render(() => pages.home());
   if (parts[0] === "kegiatan" && parts[1]) return render(() => pages.event(params, parts[1]));
+  if (parts[0] === "cerita" && parts[1] === "baru") return render(() => pages.compose(params, null));
+  if (parts[0] === "cerita" && parts[1] && parts[2] === "ubah") return render(() => pages.compose(params, parts[1]));
+  if (parts[0] === "cerita" && parts[1]) return render(() => pages.story(params, parts[1]));
   if (parts[0] === "verify" && parts[1]) return render(() => pages.verify(null, decodeURIComponent(parts[1])));
-  const map = { kegiatan: "events", guru: "teachers", rekap: "recap", lab: "lab", admin: "admin", cari: "search", cek: "check" };
+  const map = { cerita: "stories", kegiatan: "events", guru: "teachers", rekap: "recap", lab: "lab", admin: "admin", cari: "search", cek: "check" };
   const page = pages[map[parts[0]]];
   if (!page) return ($view.innerHTML = `<div class="page">${emptyState("search", "Halaman ini tidak ada.", '<a class="btn" href="#/">Kembali ke beranda</a>')}</div>`);
   return render(() => page(params, parts[1]));

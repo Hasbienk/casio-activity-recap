@@ -158,6 +158,48 @@ def make_people(c, rng, role: str, school_ids: list[int], n: int, grade_pool=Non
     return list(range(start + 1, start + n + 1))
 
 
+# Contoh story. Isinya ditulis ulang dari fakta di artikel resmi CASIO (tautan sumber ikut disimpan).
+DEMO_STORIES = {
+    "prism-2025-final": (
+        "Final PRISM 2025 di UNJ, puncak dari penyisihan 1.227 siswa",
+        "Setelah babak penyisihan yang diikuti 1.227 siswa dari 13 sekolah di Jakarta, CASIO PRISM 2025 "
+        "ditutup dengan babak final pada 20 November 2025 di Universitas Negeri Jakarta.\n\n"
+        "Para finalis mengerjakan soal yang menuntut penalaran, bukan sekadar hafalan rumus, dengan bantuan "
+        "kalkulator ilmiah ClassWiz. Nilai final masuk ke leaderboard secara langsung begitu juri menyimpannya."),
+    "ma-dki-2025": (
+        "Guru Madrasah Aliyah Jakarta belajar menjadi pelatih",
+        "Pada 19 sampai 21 Mei 2025, CASIO Education Indonesia bekerja sama dengan Kanwil Kemenag DKI Jakarta "
+        "melatih guru matematika Madrasah Aliyah agar bisa menjadi pelatih bagi rekan-rekannya.\n\n"
+        "Fokus pelatihannya adalah memakai kalkulator ilmiah untuk memperkuat pemahaman konsep matematika dasar, "
+        "lalu membagikan cara mengajar itu ke madrasah masing-masing."),
+    "sumbar-2023-penyisihan": (
+        "2.811 siswa Sumatera Barat ikut penyisihan online",
+        "Penyisihan CASIO 3rd Math Competition Sumatera Barat 2023 diikuti 2.811 siswa dari 142 SMA dan 59 SMK. "
+        "Seluruh penyisihan berlangsung online.\n\n"
+        "Lonjakan ribuan peserta yang mendaftar dan mengerjakan soal dalam waktu bersamaan inilah yang menjadi "
+        "alasan sistem ini memakai kuota atomic dan antrean worker: tidak ada kursi yang terjual dua kali dan "
+        "halaman tetap cepat walau ramai."),
+}
+
+
+def seed_stories(c) -> None:
+    """Isi contoh story jika belum ada story sama sekali."""
+    if c.execute("SELECT COUNT(*) AS n FROM stories").fetchone()["n"]:
+        return
+    for slug, (title, body) in DEMO_STORIES.items():
+        ev = c.execute("SELECT id, source_url, start_date FROM events WHERE slug=%s", (slug,)).fetchone()
+        if not ev:
+            continue
+        if ev["source_url"]:
+            body += f"\n\nSumber: {ev['source_url']}"
+        c.execute(
+            "INSERT INTO stories (event_id, title, body, author, status, published_at) "
+            "VALUES (%s, %s, %s, 'Contoh, ditulis ulang dari artikel resmi CASIO', 'published', "
+            "%s::date + time '17:00')",
+            (ev["id"], title, body, ev["start_date"]))
+    c.commit()
+
+
 def backfill_reported(c) -> None:
     """Isi jumlah peserta versi artikel. Aman dijalankan berulang (database lama ikut terisi)."""
     for slug, *_rest in EVENTS:
@@ -180,6 +222,7 @@ def main() -> None:
             reset(c)
         elif c.execute("SELECT COUNT(*) AS n FROM events").fetchone()["n"]:
             backfill_reported(c)
+            seed_stories(c)
             print("Database sudah berisi data. Pakai --reset untuk mengisi ulang.")
             return
         by_prov = make_schools(c, rng)
@@ -253,6 +296,7 @@ def main() -> None:
 
         copy_rows(c, "scores", ["event_id", "person_id", "round", "score"], score_rows)
         backfill_reported(c)
+        seed_stories(c)
         c.commit()
 
     # Leaderboard dan materialized view dihitung sekali di depan.
